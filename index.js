@@ -214,7 +214,7 @@ async function main() {
       op: "subscribe",
       args: [],
     };
-    coinBaseInfoArr.forEach((e) => {
+    coinBaseArr.forEach((e) => {
       msg.args.push({
         channel: "mark-price",
         instId: e.instId,
@@ -243,7 +243,7 @@ async function main() {
 
     if (data?.data) {
       let channel = data?.arg?.channel;
-      let coinObj = coinBaseInfoArr.find(
+      let coinObj = coinBaseArr.find(
         (e) => e.instId == data.data[0].instId || e.instId == data.arg.instId
       );
       if (!coinObj) {
