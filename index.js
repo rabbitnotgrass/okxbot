@@ -316,7 +316,7 @@ async function main() {
     console.log("business socket is connected.");
     let msg = {
       op: "subscribe",
-      args: coinInfoArr.map((e) => ({
+      args: coinBaseArr.map((e) => ({
         channel: "candle1s",
         instId: e.instId,
       })),
