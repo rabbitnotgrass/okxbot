@@ -1,0 +1,19 @@
+// https://www.okx.com/docs-v5/zh/#order-book-trading-copy-trading-ws-lead-trading-notification-channel
+{
+  instType: 'SWAP',
+  instId: 'BTC-USD-SWAP',
+  last: '79690.3',
+  lastSz: '0.1',
+  askPx: '79690.3',
+  askSz: '228.8',
+  bidPx: '79690.2',
+  bidSz: '712.8',
+  open24h: '80041.3',
+  high24h: '80697.9',
+  low24h: '79317.2',
+  volCcy24h: '3573.4816',
+  vol24h: '2858389.1',
+  ts: '1793078642472',
+  sodUtc0: '80010.6',
+  sodUtc8: '80292.4'
+}
