@@ -338,7 +338,7 @@ async function main() {
       let high = data.data[0][2];
       let low = data.data[0][3];
       let cha = high - low;
-      let coinObj = coinInfoArr.filter((e) => e.instId == instId)[0];
+      let coinObj = coinBaseArr.filter((e) => e.instId == instId)[0];
       if(cha > coinObj.closePosition20){
         // 这里进行快速下单
         let orderMsg = {
