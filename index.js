@@ -358,6 +358,9 @@ async function main() {
       }
     }
   };
+  businessSocket.onerror = function (err) {
+    console.log("business socket error", err);
+  };
 }
 
 main();
