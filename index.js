@@ -4,6 +4,7 @@ const ws = require("./ws");
 const WebSocket = require("ws");
 const sha256 = require("crypto-js/hmac-sha256");
 const Base64 = require("crypto-js/enc-base64");
+console.log('port: ', process.env.PORT)
 
 const { instruments, tickers } = require("./okxapis")
 
