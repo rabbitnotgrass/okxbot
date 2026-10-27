@@ -1,5 +1,9 @@
 // index.js
 require('dotenv').config()
+const ws = require("@/websocekt/ws");
+const WebSocket = require("ws");
+const sha256 = require("crypto-js/hmac-sha256");
+const Base64 = require("crypto-js/enc-base64");
 
 const { instruments, tickers } = require("./okxapis")
 
