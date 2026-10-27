@@ -111,9 +111,9 @@ async function main() {
     const timestamp = Math.floor(Date.now() / 1000);
     const loginMessage = createLoginMessage(
       timestamp,
-      process.env.apiKey,
-      process.env.passphrase,
-      process.env.secretKey
+      process.env.APIKEY,
+      process.env.PASSPHRASE,
+      process.env.SECRETKEY
     );
     privateSocket.send(JSON.stringify(loginMessage));
     const ordersChannelMsg = {
