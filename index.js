@@ -9,6 +9,9 @@ const { instruments, tickers } = require("./okxapis")
 
 let coinBaseArr = []; // 合约列表
 let privateSocket, publicSocket, businessSocket;
+    const publicWsUrl = "wss://ws.okx.com:8443/ws/v5/public";
+    const privateWsUrl = "wss://ws.okx.com:8443/ws/v5/private";
+    const businessWsUrl = "wss://ws.okx.com:8443/ws/v5/business";
 const amount = 0.5; // 下单价值
 
 // 小数位数，如 "0.01" -> 2, "1" -> 0
