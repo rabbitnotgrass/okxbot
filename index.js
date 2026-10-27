@@ -350,7 +350,7 @@ async function main() {
               instId: instId,
               tdMode: "isolated",
               ordType: "market",
-              sz: "0.01",
+              sz: coinObj.minSz,
             },
           ],
         };
