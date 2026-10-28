@@ -128,6 +128,7 @@ async function main() {
 
     coinBase.basePrice = ticker.askPx;
     coinBase.minSzVal = calcMinSzVal(coinBase);
+    coinBase.close10 = calculateRiskPrice(coinBase, "long", 0.1)
     coinBase.close20 = calculateRiskPrice(coinBase, "long", 0.2);
     coinBase.close30 = calculateRiskPrice(coinBase, "long", 0.3);
     coinBase.close50 = calculateRiskPrice(coinBase, "long", 0.5);
@@ -339,7 +340,8 @@ async function main() {
       let low = data.data[0][3];
       let cha = high - low;
       let coinObj = coinBaseArr.filter((e) => e.instId == instId)[0];
-      if(cha > coinObj.closePosition20){
+      if(cha > coinObj.closePosition10){
+        console.log('监控到插针', instId, cha, coinObj.close10)
         // 这里进行快速下单
         let orderMsg = {
           id: Date.now(),
