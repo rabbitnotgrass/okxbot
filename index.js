@@ -14,6 +14,7 @@ const publicWsUrl = "wss://ws.okx.com:8443/ws/v5/public";
 const privateWsUrl = "wss://ws.okx.com:8443/ws/v5/private";
 const businessWsUrl = "wss://ws.okx.com:8443/ws/v5/business";
 const amount = 0.5; // 下单价值
+const HEARTBEAT_MS = 20000; // N，必须小于 30s
 
 // 小数位数，如 "0.01" -> 2, "1" -> 0
 function decimalsOf(str) {
@@ -116,21 +117,110 @@ function calculateRiskPrice(instrument, position, percentage = 1) {
   return roundToTick(raw, tickSz);
 }
 
+// ------------------------- WebSocket：心跳 + 自动重连 -------------------------
+/**
+ * 带心跳 + 自动重连的 WebSocket
+ * - 每次收到消息（包括 pong）重置定时器
+ * - N 秒没收到任何消息 -> 发送 "ping"；再过 N 秒没收到任何消息 -> terminate 并重连
+ * - 断线后按指数退避重连，重连成功会再次调用 onOpen（重新登录 / 重新订阅）
+ *
+ * onOpen(api)           连接成功后调用
+ * onMessage(raw, api)   收到非 pong 消息时调用，raw 是原始字符串
+ */
+function createSocket({ name, url, onOpen, onMessage }) {
+  let sock = null;
+  let pingTimer = null;
+  let pongTimer = null;
+  let reconnectTimer = null;
+  let retry = 0;
+
+  const api = {
+    send(payload) {
+      if (!sock || sock.readyState !== WebSocket.OPEN) {
+        console.log(`${name} socket not open, drop message`);
+        return false;
+      }
+      sock.send(typeof payload === "string" ? payload : JSON.stringify(payload));
+      return true;
+    },
+  };
+
+  function clearHeartbeat() {
+    clearTimeout(pingTimer);
+    clearTimeout(pongTimer);
+  }
+
+  function connect() {
+    const socket = new WebSocket(url);
+    sock = socket;
+
+    function resetHeartbeat() {
+      clearHeartbeat();
+      pingTimer = setTimeout(() => {
+        if (socket.readyState !== WebSocket.OPEN) return;
+        socket.send("ping");
+        pongTimer = setTimeout(() => {
+          console.log(`${name} socket pong timeout, reconnecting...`);
+          socket.terminate(); // 触发 close 事件，走重连逻辑
+        }, HEARTBEAT_MS);
+      }, HEARTBEAT_MS);
+    }
+
+    socket.onopen = function () {
+      console.log(`${name} socket is connected.`);
+      retry = 0;
+      resetHeartbeat();
+      onOpen(api);
+    };
+
+    socket.onmessage = function (event) {
+      resetHeartbeat();
+      if (!event.data || event.data === "pong") return;
+      try {
+        onMessage(event.data, api);
+      } catch (err) {
+        console.log(`${name} socket onMessage error`, err);
+      }
+    };
+
+    socket.onerror = function (err) {
+      console.log(`${name} socket error`, err.message || err);
+    };
+
+    socket.onclose = function (event) {
+      clearHeartbeat();
+      if (sock !== socket) return; // 已被新连接取代
+      const delay = Math.min(1000 * 2 ** retry, 10000);
+      retry++;
+      console.log(
+        `${name} socket closed (${event.code}), reconnect in ${delay}ms`,
+      );
+      clearTimeout(reconnectTimer);
+      reconnectTimer = setTimeout(connect, delay);
+    };
+  }
+
+  connect();
+  return api;
+}
+
 async function main() {
   coinBaseArr = await instruments();
   const coinTickers = await tickers();
   const tickerMap = new Map(coinTickers.map((t) => [t.instId, t]));
 
   for (const coinBase of coinBaseArr) {
-    const { instId, minSz, ctVal, lever } = coinBase;
+    const { instId } = coinBase;
     const ticker = tickerMap.get(instId);
-    if (!ticker || !Number(ticker.askPx)) continue; // 没行情的跳过
+    // 没行情的跳过；askPx 为空时用 last 兜底
+    const px = Number(ticker?.askPx) || Number(ticker?.last);
+    if (!px) continue;
 
-    coinBase.basePrice = ticker.askPx;
-    coinBase.askPx = ticker.askPx;
-    coinBase.bidPx = ticker.bidPx;
+    coinBase.basePrice = px;
+    coinBase.askPx = ticker.askPx || ticker.last;
+    coinBase.bidPx = ticker.bidPx || ticker.last;
     coinBase.minSzVal = calcMinSzVal(coinBase);
-    console.log(instId, coinBase.minSzVal)
+    console.log(instId, coinBase.minSzVal);
     coinBase.close10 = calculateRiskPrice(coinBase, "long", 0.1);
     coinBase.close20 = calculateRiskPrice(coinBase, "long", 0.2);
     coinBase.close30 = calculateRiskPrice(coinBase, "long", 0.3);
@@ -138,237 +228,145 @@ async function main() {
   }
   for (const coinBase of coinBaseArr) {
     if (!coinBase.basePrice) continue;
-    const f = calcSzByValue(coinBase, 0.5, "floor"); // 不超过
+    const f = calcSzByValue(coinBase, amount, "floor"); // 不超过
     coinBase.amountSz = f;
   }
   coinBaseArr = coinBaseArr.filter(
     (e) => e.settleCcy == "USDT" && e.minSzVal < 0.5,
   );
+  console.log("监控合约数:", coinBaseArr.length);
 
-  // private登录，建立连接
-  privateSocket = new WebSocket(privateWsUrl);
-  privateSocket.onopen = function () {
-    console.log("private socket is connected.");
-    const timestamp = Math.floor(Date.now() / 1000);
-    const loginMessage = createLoginMessage(
-      timestamp,
-      process.env.APIKEY,
-      process.env.PASSPHRASE,
-      process.env.SECRETKEY,
-    );
-    privateSocket.send(JSON.stringify(loginMessage));
-    const ordersChannelMsg = {
-      op: "subscribe",
-      args: [
-        {
-          channel: "orders",
-          instType: "SWAP",
-        },
-      ],
-    };
-    coinBaseArr.forEach((e) =>
-      ordersChannelMsg.args.push({
-        channel: "positions",
-        instType: "SWAP",
-        instId: e.instId,
-        extraParams: '{"updateInterval": "2000"}',
-      }),
-    );
-    setTimeout(() => {
-      privateSocket.send(JSON.stringify(ordersChannelMsg));
-    }, 3000);
+  // ---------- private：登录成功后再订阅 ----------
+  privateSocket = createSocket({
+    name: "private",
+    url: privateWsUrl,
+    onOpen(api) {
+      const timestamp = Math.floor(Date.now() / 1000);
+      api.send(
+        createLoginMessage(
+          timestamp,
+          process.env.APIKEY,
+          process.env.PASSPHRASE,
+          process.env.SECRETKEY,
+        ),
+      );
+    },
+    onMessage(raw, api) {
+      const data = JSON.parse(raw);
 
-    setInterval(() => {
-      if (privateSocket.readyState === WebSocket.OPEN) {
-        privateSocket.send("ping");
-      }
-    }, 3000);
-  };
-  privateSocket.onmessage = function (event) {
-    if (!event.data || event.data == "pong") {
-      return;
-    }
-    const data = JSON.parse(event.data);
-    if (data?.data) {
-      if (data?.arg?.channel == "orders") {
-        return;
-        const {
-          state,
-          clOrdId,
-          sz,
-          side,
-          attachAlgoClOrdId,
-          instId,
-          fillPx,
-          cTime,
-        } = data.data[0];
-        if (state == "filled") {
-          if (clOrdId == "") {
-            return;
-          }
-          let coinObj = coinBaseInfoArr.filter((e) => e.instId == instId)[0];
-          if (side == "buy") {
-            if (coinObj.askPx - fillPx < coinObj.closePosition20) {
-              return;
-            }
-          } else {
-            if (fillPx - coinObj.bidPx < coinObj.closePosition20) {
-              return;
-            }
-          }
-
-          let orderMsg = {
-            id: cTime,
-            op: "order",
-            args: [
-              {
-                side: side == "buy" ? "sell" : "buy",
-                instId: instId,
-                tdMode: "isolated",
-                ordType: "market",
-                sz: sz,
-              },
-            ],
-          };
-          privateSocket.send(JSON.stringify(orderMsg));
+      if (data.event === "login") {
+        if (data.code !== "0") {
+          console.log("private login failed", data);
+          return;
         }
+        const args = [{ channel: "orders", instType: "SWAP" }];
+        coinBaseArr.forEach((e) =>
+          args.push({
+            channel: "positions",
+            instType: "SWAP",
+            instId: e.instId,
+            extraParams: '{"updateInterval": "2000"}',
+          }),
+        );
+        api.send({ op: "subscribe", args });
+        return;
       }
-      // if (data?.arg?.channel == "positions") {
-      //   if (
-      //     data.data[0]?.uplRatio < -0.25 ||
-      //     data.data[0]?.uplRatioLastPx < -0.25 ||
-      //     data.data[0]?.uplRatio > 1.9 ||
-      //     data.data[0]?.uplRatioLastPx > 1.9
-      //   ) {
-      //     closePosition2(data.data[0].instId);
-      //   }
-      // }
-    }
-  };
-  privateSocket.onerror = function (err) {
-    console.log("private socket error", err);
-  };
-  // public订阅，订阅标记价格
-  publicSocket = new WebSocket(publicWsUrl);
-  publicSocket.onopen = function () {
-    console.log("public socket is connected.");
-    let msg = {
-      op: "subscribe",
-      args: [],
-    };
-    coinBaseArr.forEach((e) => {
-      msg.args.push({
-        channel: "mark-price",
-        instId: e.instId,
-      });
-      msg.args.push({
-        channel: "tickers",
-        instId: e.instId,
-      });
-      msg.args.push({
-        channel: "funding-rate",
-        instId: e.instId,
-      });
-    });
-    publicSocket.send(JSON.stringify(msg));
-    setInterval(() => {
-      if (publicSocket.readyState === WebSocket.OPEN) {
-        publicSocket.send("ping");
+      if (data.event === "error") {
+        console.log("private error", data);
+        return;
       }
-    }, 3000);
-  };
-  publicSocket.onmessage = async function (event) {
-    if (!event.data || event.data == "pong") {
-      return;
-    }
-    const data = JSON.parse(event.data);
 
-    if (data?.data) {
-      let channel = data?.arg?.channel;
-      let coinObj = coinBaseArr.find(
+      // orders / positions 的推送处理放这里
+      // （原来的 orders 逻辑是 return 之后的死代码，且引用了不存在的 coinBaseInfoArr，已移除）
+    },
+  });
+
+  // ---------- public：标记价格 / 行情 / 资金费率 ----------
+  publicSocket = createSocket({
+    name: "public",
+    url: publicWsUrl,
+    onOpen(api) {
+      const args = [];
+      coinBaseArr.forEach((e) => {
+        args.push({ channel: "mark-price", instId: e.instId });
+        args.push({ channel: "tickers", instId: e.instId });
+        args.push({ channel: "funding-rate", instId: e.instId });
+      });
+      api.send({ op: "subscribe", args });
+    },
+    onMessage(raw) {
+      const data = JSON.parse(raw);
+      if (data.event === "error") {
+        console.log("public error", data);
+        return;
+      }
+      if (!data?.data) return;
+
+      const channel = data.arg?.channel;
+      const coinObj = coinBaseArr.find(
         (e) => e.instId == data.data[0].instId || e.instId == data.arg.instId,
       );
-      if (!coinObj) {
-        return;
-      }
+      if (!coinObj) return;
+
       if (channel == "mark-price") {
         coinObj.markPx = data.data[0].markPx;
-        return;
-      }
-      if (channel == "tickers") {
+      } else if (channel == "tickers") {
         coinObj.askPx = data.data[0].askPx;
         coinObj.bidPx = data.data[0].bidPx;
-        return;
-      }
-      if (channel == "funding-rate") {
+      } else if (channel == "funding-rate") {
         coinObj.fundingRate = data.data[0].fundingRate;
         coinObj.fundingTime = data.data[0].fundingTime;
+      }
+    },
+  });
+
+  // ---------- business：1s K 线 ----------
+  businessSocket = createSocket({
+    name: "business",
+    url: businessWsUrl,
+    onOpen(api) {
+      api.send({
+        op: "subscribe",
+        args: coinBaseArr.map((e) => ({
+          channel: "candle1s",
+          instId: e.instId,
+        })),
+      });
+    },
+    onMessage(raw) {
+      const data = JSON.parse(raw);
+      if (data.event === "error") {
+        console.log("business error", data);
         return;
       }
-    }
-  };
-  publicSocket.onerror = function (err) {
-    console.log("public socket error", err);
-  };
-  privateSocket.onerror = function (err) {
-    console.log("business socket error", err);
-  };
+      if (data?.arg?.channel != "candle1s" || !data?.data) return;
 
-  // business订阅，订阅k线数据
-  businessSocket = new WebSocket(businessWsUrl);
-  businessSocket.onopen = function () {
-    console.log("business socket is connected.");
-    let msg = {
-      op: "subscribe",
-      args: coinBaseArr.map((e) => ({
-        channel: "candle1s",
-        instId: e.instId,
-      })),
-    };
-    businessSocket.send(JSON.stringify(msg));
-    setInterval(() => {
-      if (businessSocket.readyState === WebSocket.OPEN) {
-        businessSocket.send("ping");
-      }
-    }, 3000);
-  };
-  businessSocket.onmessage = async function (event) {
-    if (!event.data || event.data == "pong") {
-      return;
-    }
-    const data = JSON.parse(event.data);
-    if (data?.arg?.channel == "candle1s" && data?.data) {
-      let instId = data.arg.instId;
-      let open = data.data[0][1];
-      let high = data.data[0][2];
-      let low = data.data[0][3];
-      let close = data.data[0][4];
-      let cha = high - low;
-      let coinObj = coinBaseArr.filter((e) => e.instId == instId)[0];
-      let pinSide = getPinSide(open, high, low, close);
-      if (cha > coinObj.close10 && pinSide == "buy") {
-        console.log("监控到插针", instId, cha, coinObj.close10);
+      const instId = data.arg.instId;
+      const [, open, high, low, close] = data.data[0];
+      const cha = high - low;
+      const coinObj = coinBaseArr.find((e) => e.instId == instId);
+      if (!coinObj || !coinObj.close20) return; // 阈值没算出来就不下单
+
+      const pinSide = getPinSide(open, high, low, close);
+      if (cha > coinObj.close20 && pinSide == "buy") {
+        console.log("监控到插针", instId, cha, coinObj.close20);
         // 这里进行快速下单
-        let orderMsg = {
-          id: Date.now(),
+        privateSocket.send({
+          id: Date.now().toString(),
           op: "order",
           args: [
             {
               side: pinSide,
-              instId: instId,
+              instId,
               tdMode: "isolated",
               ordType: "market",
               sz: coinObj.minSz,
             },
           ],
-        };
-        privateSocket.send(JSON.stringify(orderMsg));
+        });
       }
-    }
-  };
-  businessSocket.onerror = function (err) {
-    console.log("business socket error", err);
-  };
+    },
+  });
 }
 
 // 根据 K 线形态判断插针方向：逆着针的方向下单
