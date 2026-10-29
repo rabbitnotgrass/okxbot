@@ -126,6 +126,7 @@ async function main() {
     const ticker = tickerMap.get(instId);
     if (!ticker || !Number(ticker.askPx)) continue; // 没行情的跳过
 
+    coinBase.basePrice = ticker.askPx;
     coinBase.askPx = ticker.askPx;
     coinBase.bidPx = ticker.bidPx;
     coinBase.minSzVal = calcMinSzVal(coinBase);
