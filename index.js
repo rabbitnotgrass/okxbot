@@ -289,8 +289,8 @@ async function main() {
       const args = [];
       coinBaseArr.forEach((e) => {
         args.push({ channel: "mark-price", instId: e.instId });
-        args.push({ channel: "tickers", instId: e.instId });
-        args.push({ channel: "funding-rate", instId: e.instId });
+        // args.push({ channel: "tickers", instId: e.instId });
+        // args.push({ channel: "funding-rate", instId: e.instId });
       });
       api.send({ op: "subscribe", args });
     },
