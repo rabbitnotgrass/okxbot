@@ -10,9 +10,9 @@ const { instruments, tickers } = require("./okxapis");
 
 let coinBaseArr = []; // 合约列表
 let privateSocket, publicSocket, businessSocket;
-const publicWsUrl = "wss://ws.okx.com:8443/ws/v5/public";
-const privateWsUrl = "wss://ws.okx.com:8443/ws/v5/private";
-const businessWsUrl = "wss://ws.okx.com:8443/ws/v5/business";
+const publicWsUrl = "wss://ws.okx.com/ws/v5/public";
+const privateWsUrl = "wss://ws.okx.com/ws/v5/private";
+const businessWsUrl = "wss://ws.okx.com/ws/v5/business";
 const amount = 0.5; // 下单价值
 const HEARTBEAT_MS = 20000; // N，必须小于 30s
 
