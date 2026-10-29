@@ -129,6 +129,7 @@ async function main() {
     coinBase.askPx = ticker.askPx;
     coinBase.bidPx = ticker.bidPx;
     coinBase.minSzVal = calcMinSzVal(coinBase);
+    console.log(instId, coinBase.minSzVal)
     coinBase.close10 = calculateRiskPrice(coinBase, "long", 0.1);
     coinBase.close20 = calculateRiskPrice(coinBase, "long", 0.2);
     coinBase.close30 = calculateRiskPrice(coinBase, "long", 0.3);
