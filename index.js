@@ -233,7 +233,7 @@ async function main() {
   }
   coinBaseArr = coinBaseArr.filter(
     (e) => e.settleCcy == "USDT" && e.minSzVal < 0.4,
-  );
+  ).slice(0, 100);
   console.log("监控合约数:", coinBaseArr.length);
 
   // ---------- private：登录成功后再订阅 ----------
