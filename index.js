@@ -336,11 +336,14 @@ async function main() {
     const data = JSON.parse(event.data);
     if (data?.arg?.channel == "candle1s" && data?.data) {
       let instId = data.arg.instId;
+      let open = data.data[0][1];
       let high = data.data[0][2];
       let low = data.data[0][3];
+      let close = data.data[0][4];
       let cha = high - low;
       let coinObj = coinBaseArr.filter((e) => e.instId == instId)[0];
-      if(cha > coinObj.closePosition10){
+      let pinSide = getPinSide(open, high, low, close);
+      if(cha > coinObj.close10 && pinSide == "buy"){
         console.log('监控到插针', instId, cha, coinObj.close10)
         // 这里进行快速下单
         let orderMsg = {
@@ -348,7 +351,7 @@ async function main() {
           op: "order",
           args: [
             {
-              side: "buy",
+              side: pinSide,
               instId: instId,
               tdMode: "isolated",
               ordType: "market",
@@ -363,6 +366,26 @@ async function main() {
   businessSocket.onerror = function (err) {
     console.log("business socket error", err);
   };
+}
+
+// 根据 K 线形态判断插针方向：逆着针的方向下单
+// 返回 "buy" | "sell" | null
+function getPinSide(open, high, low, close, minWickRatio = 0.6) {
+  open = Number(open);
+  high = Number(high);
+  low = Number(low);
+  close = Number(close);
+
+  const range = high - low;
+  if (!(range > 0)) return null;
+
+  const upperWick = high - Math.max(open, close); // 上影线
+  const lowerWick = Math.min(open, close) - low;  // 下影线
+
+  // 影线占整根K线的比例需足够大，说明价格已经被拉回来了，而不是单边行情
+  if (lowerWick / range >= minWickRatio && lowerWick > upperWick) return "buy";  // 向下插针 -> 做多
+  if (upperWick / range >= minWickRatio && upperWick > lowerWick) return "sell"; // 向上插针 -> 做空
+  return null;
 }
 
 main();
