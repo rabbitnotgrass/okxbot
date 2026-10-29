@@ -126,9 +126,10 @@ async function main() {
     const ticker = tickerMap.get(instId);
     if (!ticker || !Number(ticker.askPx)) continue; // 没行情的跳过
 
-    coinBase.basePrice = ticker.askPx;
+    coinBase.askPx = ticker.askPx;
+    coinBase.bidPx = ticker.bidPx;
     coinBase.minSzVal = calcMinSzVal(coinBase);
-    coinBase.close10 = calculateRiskPrice(coinBase, "long", 0.1)
+    coinBase.close10 = calculateRiskPrice(coinBase, "long", 0.1);
     coinBase.close20 = calculateRiskPrice(coinBase, "long", 0.2);
     coinBase.close30 = calculateRiskPrice(coinBase, "long", 0.3);
     coinBase.close50 = calculateRiskPrice(coinBase, "long", 0.5);
@@ -343,8 +344,8 @@ async function main() {
       let cha = high - low;
       let coinObj = coinBaseArr.filter((e) => e.instId == instId)[0];
       let pinSide = getPinSide(open, high, low, close);
-      if(cha > coinObj.close10 && pinSide == "buy"){
-        console.log('监控到插针', instId, cha, coinObj.close10)
+      if (cha > coinObj.close10 && pinSide == "buy") {
+        console.log("监控到插针", instId, cha, coinObj.close10);
         // 这里进行快速下单
         let orderMsg = {
           id: Date.now(),
@@ -380,10 +381,10 @@ function getPinSide(open, high, low, close, minWickRatio = 0.6) {
   if (!(range > 0)) return null;
 
   const upperWick = high - Math.max(open, close); // 上影线
-  const lowerWick = Math.min(open, close) - low;  // 下影线
+  const lowerWick = Math.min(open, close) - low; // 下影线
 
   // 影线占整根K线的比例需足够大，说明价格已经被拉回来了，而不是单边行情
-  if (lowerWick / range >= minWickRatio && lowerWick > upperWick) return "buy";  // 向下插针 -> 做多
+  if (lowerWick / range >= minWickRatio && lowerWick > upperWick) return "buy"; // 向下插针 -> 做多
   if (upperWick / range >= minWickRatio && upperWick > lowerWick) return "sell"; // 向上插针 -> 做空
   return null;
 }
