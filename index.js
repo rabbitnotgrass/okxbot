@@ -238,8 +238,8 @@ async function main() {
 
   for (const coinBase of coinBaseArr) {
     const { instId } = coinBase;
-    const candles = await candles(instId, "1m", 30);
-    console.log(instId, candles);
+    const candlesData = await candles(instId, "1m", 30);
+    console.log(instId, candlesData);
     return;
   }
   return;
