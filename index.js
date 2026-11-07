@@ -1,6 +1,5 @@
 // index.js
 require("dotenv").config();
-const ws = require("./ws");
 const WebSocket = require("ws");
 const sha256 = require("crypto-js/hmac-sha256");
 const Base64 = require("crypto-js/enc-base64");
@@ -243,7 +242,7 @@ async function main() {
 if (r?.isLowest) console.log(instId, "最新K线创新低", r.low, "<", r.prevLow);
 if (r?.isHighest) console.log(instId, "最新K线创新高", r.high, ">", r.prevHigh);
   }
-  return;
+
 
   // ---------- private：登录成功后再订阅 ----------
   privateSocket = createSocket({
