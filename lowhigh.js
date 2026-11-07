@@ -1,29 +1,16 @@
 // index.js
 require("dotenv").config();
-const { Redis } = require('@upstash/redis');
-const redis = Redis.fromEnv()
+const { Redis } = require("@upstash/redis");
+const redis = Redis.fromEnv();
 
 const { instruments, tickers, candles } = require("./okxapis");
 
-// ------------------------- 命令行参数 -------------------------
-// 用法: node index.js [bar] [limit]   例: node index.js 1m 30
-const BAR = process.argv[2] || "1m";
-const LIMIT = Number(process.argv[3] || 30);
-
-const VALID_BARS = [
-  "1s", "1m", "3m", "5m", "15m", "30m",
-  "1H", "2H", "4H", "6H", "12H",
-  "1D", "2D", "3D", "1W", "1M", "3M",
-];
-if (!VALID_BARS.includes(BAR)) {
-  console.error(`无效的 bar: ${BAR}，可选: ${VALID_BARS.join(", ")}`);
-  process.exit(1);
-}
-if (!Number.isInteger(LIMIT) || LIMIT < 2 || LIMIT > 300) {
-  console.error(`无效的 limit: ${process.argv[3]}，需要 2~300 的整数`);
-  process.exit(1);
-}
-console.log(`bar=${BAR} limit=${LIMIT}`);
+// ------------------------- 固定参数 -------------------------
+const BAR = "1m";
+const LIMIT = 300;
+const WINDOWS = [30, 60, 120, 300]; // 依次比较最近 N 根（包含最新一根）
+const REDIS_KEY = "okx:lowhigh";
+console.log(`bar=${BAR} limit=${LIMIT} windows=${WINDOWS.join(",")}`);
 
 // ------------------------- 限速 / 并发配置 -------------------------
 const RATE_MAX = 37; // 每个窗口最多请求数（官方 40，留余量）
@@ -38,10 +25,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * 滑动窗口限速器：任意 windowMs 内最多放行 max 个请求
- * 用法: await acquire(); 然后再发请求
  */
 function createRateLimiter(max, windowMs) {
-  const stamps = []; // 最近放行的时间戳
+  const stamps = [];
   return async function acquire() {
     while (true) {
       const now = Date.now();
@@ -115,26 +101,18 @@ function calcMinSzVal(coin) {
 
 /**
  * 指定价值 -> 下单张数（四舍五入到 lotSz 的整数倍，且不小于 minSz）
- * @param targetValue 指定价值（最大杠杆下的保证金，与 minSzVal 同口径）
- * @param mode        'round' 四舍五入（默认，可能略超过指定价值）| 'floor' 向下取整（保证不超过）
  */
 function calcSzByValue(coin, targetValue, mode = "round") {
   const lotSz = Number(coin.lotSz);
   const minSz = Number(coin.minSz);
-
-  // 每一步（lotSz 张）对应的价值
   const stepValue = (perContractValue(coin) * lotSz) / Number(coin.lever);
-
-  // 1e-9 防止浮点误差，如 29.999999999 被 floor 成 29
   const raw = targetValue / stepValue + 1e-9;
   const steps = mode === "floor" ? Math.floor(raw) : Math.round(raw);
   const sz = steps * lotSz;
-
-  if (sz < minSz - 1e-12) return null; // 指定价值不够最小下单量
-
+  if (sz < minSz - 1e-12) return null;
   return {
-    sz: sz.toFixed(decimalsOf(coin.lotSz)), // 下单用字符串
-    val: (sz * stepValue) / lotSz, // 实际对应价值
+    sz: sz.toFixed(decimalsOf(coin.lotSz)),
+    val: (sz * stepValue) / lotSz,
   };
 }
 
@@ -152,12 +130,6 @@ function roundToTick(price, tickSz) {
   return Number((Math.round(Number(price) / tick) * tick).toFixed(decimals));
 }
 
-/**
- * 计算指定杠杆比例下的风险价格（四舍五入到最近 tickSz）
- * @param {Object} instrument 包含 lever / tickSz / askPx / bidPx
- * @param {'long'|'short'} position
- * @param {number} [percentage=1] 风险比例 (1 = 100%风险价, 0.2 = 20%风险价...)
- */
 function calculateRiskPrice(instrument, position, percentage = 1) {
   const lever = Number(instrument.lever ?? instrument.leverMax ?? 0);
   if (!lever || lever <= 0) return null;
@@ -173,6 +145,38 @@ function calculateRiskPrice(instrument, position, percentage = 1) {
   return roundToTick(raw, tickSz);
 }
 
+/**
+ * 判断最新一根 K 线在最近 windowSize 根（含自己）里是否最高 / 最低
+ * @param {Array} candles OKX 返回的 K 线（最新在前）
+ * @returns {null | {isHighest, isLowest, high, low, prevHigh, prevLow}}
+ *   数据不足 windowSize 根时返回 null
+ */
+function checkExtreme(candles, windowSize, { strict = true } = {}) {
+  if (candles.length < windowSize || windowSize < 2) return null;
+
+  const [latest, ...rest] = candles.slice(0, windowSize);
+  const high = Number(latest[2]);
+  const low = Number(latest[3]);
+
+  let prevHigh = -Infinity;
+  let prevLow = Infinity;
+  for (const c of rest) {
+    const h = Number(c[2]);
+    const l = Number(c[3]);
+    if (h > prevHigh) prevHigh = h;
+    if (l < prevLow) prevLow = l;
+  }
+
+  return {
+    isHighest: strict ? high > prevHigh : high >= prevHigh,
+    isLowest: strict ? low < prevLow : low <= prevLow,
+    high,
+    low,
+    prevHigh,
+    prevLow,
+  };
+}
+
 async function main() {
   coinBaseArr = await instruments();
   const coinTickers = await tickers();
@@ -181,7 +185,6 @@ async function main() {
   for (const coinBase of coinBaseArr) {
     const { instId } = coinBase;
     const ticker = tickerMap.get(instId);
-    // 没行情的跳过；askPx 为空时用 last 兜底
     const px = Number(ticker?.askPx) || Number(ticker?.last);
     if (!px) continue;
 
@@ -196,8 +199,7 @@ async function main() {
   }
   for (const coinBase of coinBaseArr) {
     if (!coinBase.basePrice) continue;
-    const f = calcSzByValue(coinBase, amount, "floor"); // 不超过
-    coinBase.amountSz = f;
+    coinBase.amountSz = calcSzByValue(coinBase, amount, "floor");
   }
   coinBaseArr = coinBaseArr
     .filter((e) => e.settleCcy == "USDT" && e.minSzVal < 0.4)
@@ -217,59 +219,46 @@ async function main() {
   });
   console.log(`K线拉取完成，耗时 ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 
+  // ---------- 逐窗口判断：30 -> 60 -> 120 -> 300 ----------
+  // 每个窗口的值: -1 创新低, 1 创新高, 0 都不是, 2 同时新高新低(极端大K线), null 数据不足
+  // flag: 取"最大的、有新高/新低的窗口"的方向，没有则为 0
   const lowHighArr = [];
-  // ---------- 按原顺序输出结果 ----------
   coinBaseArr.forEach((coin, i) => {
-    let lowHighItem = {
-        instId: coin.instId
-    }
     const data = results[i];
     if (!data) return;
-    const r = checkExtreme(data);
-    const tag = `[${BAR}x${LIMIT}]`;
-    if (r?.isLowest)
-        lowHighItem.flag = -1;
-        lowHighItem['1s20'] = 1;
-      console.log(coin.instId, `${tag} 最新K线创新低`, r.low, "<", r.prevLow);
-    if (r?.isHighest)
-        lowHighItem.flag = 1;
-        lowHighItem['1s20'] = -1;
-      console.log(coin.instId, `${tag} 最新K线创新高`, r.high, ">", r.prevHigh);
-      lowHighArr.push(lowHighItem);
+
+    const item = { instId: coin.instId, flag: 0 };
+
+    for (const w of WINDOWS) {
+      const key = `${BAR}${w}`; // 如 1m30
+      const r = checkExtreme(data, w);
+      if (!r) {
+        item[key] = null;
+        continue;
+      }
+      if (r.isHighest && r.isLowest) item[key] = 2;
+      else if (r.isHighest) item[key] = 1;
+      else if (r.isLowest) item[key] = -1;
+      else item[key] = 0;
+
+      if (item[key] === 1 || item[key] === -1) item.flag = item[key];
+      console.log(
+        coin.instId,
+        `[${key}]`,
+        item[key] === 1 ? "最新K线创新高" : item[key] === -1 ? "最新K线创新低" : "-",
+      );
+    }
+
+    // 只保存至少在一个窗口里创了新高/新低的
+    if (WINDOWS.some((w) => item[`${BAR}${w}`] !== 0 && item[`${BAR}${w}`] !== null)) {
+      lowHighArr.push(item);
+    }
   });
-  redis.set("okx:lowhigh", JSON.stringify(lowHighArr));
-}
 
-/**
- * 判断最新一根 K 线是否创出区间新高 / 新低
- * @param {Array} candles OKX 返回的 K 线（最新在前）
- * @param {Object} opts
- *   - useConfirmedOnly: true 时忽略未走完的 K 线，把最近一根已确认的当作"最新"
- *   - strict: true 严格突破（>、<）；false 允许相等（>=、<=）
- */
-function checkExtreme(
-  candles,
-  { useConfirmedOnly = false, strict = true } = {},
-) {
-  let list = candles;
-  if (useConfirmedOnly) list = list.filter((c) => c[8] === "1");
-  if (list.length < 2) return null;
-
-  const [latest, ...rest] = list;
-  const high = Number(latest[2]);
-  const low = Number(latest[3]);
-
-  const prevHigh = Math.max(...rest.map((c) => Number(c[2])));
-  const prevLow = Math.min(...rest.map((c) => Number(c[3])));
-
-  return {
-    isHighest: strict ? high > prevHigh : high >= prevHigh,
-    isLowest: strict ? low < prevLow : low <= prevLow,
-    high,
-    low,
-    prevHigh,
-    prevLow,
-  };
+  await redis
+    .set(REDIS_KEY, JSON.stringify(lowHighArr))
+    .catch((e) => console.log("redis set 失败", e.message || e));
+  console.log(`已写入 ${REDIS_KEY}，共 ${lowHighArr.length} 条`);
 }
 
 main();
