@@ -3,7 +3,10 @@ require("dotenv").config();
 const WebSocket = require("ws");
 const sha256 = require("crypto-js/hmac-sha256");
 const Base64 = require("crypto-js/enc-base64");
+import { Redis } from '@upstash/redis'
+
 console.log("port: ", process.env.PORT);
+
 
 const {
   instruments,
@@ -12,6 +15,8 @@ const {
   batchOrders,
   candles,
 } = require("./okxapis");
+
+const redis = Redis.fromEnv()
 
 let coinBaseArr = []; // 合约列表
 let privateSocket, publicSocket, businessSocket;
@@ -360,6 +365,7 @@ async function main() {
       const confirmed = data.data[0][8];
       if (cha > coinObj.close20 && confirmed == 1) {
         console.log("监控到插针", instId, cha, coinObj.close20, data.data[0][0], data.data[0][8]);
+        redis.zadd("okx:pin", Date.now(), instId)
         // 这里进行快速下单
         // privateSocket.send({
         //   id: Date.now().toString(),
