@@ -357,7 +357,8 @@ async function main() {
       if (!coinObj || !coinObj.close20) return; // 阈值没算出来就不下单
 
       const pinSide = getPinSide(open, high, low, close);
-      if (cha > coinObj.close20) {
+      const confirmed = data.data[0][8];
+      if (cha > coinObj.close20 && confirmed == 1) {
         console.log("监控到插针", instId, cha, coinObj.close20, data.data[0][0], data.data[0][8]);
         // 这里进行快速下单
         // privateSocket.send({
@@ -377,15 +378,6 @@ async function main() {
     },
   });
 
-  for (const coinBase of coinBaseArr) {
-    const { instId } = coinBase;
-    const candlesData = await candles(instId, "1m", 30);
-    const r = checkExtreme(candlesData);
-    if (r?.isLowest)
-      console.log(instId, "最新K线创新低", r.low, "<", r.prevLow);
-    if (r?.isHighest)
-      console.log(instId, "最新K线创新高", r.high, ">", r.prevHigh);
-  }
 }
 
 /**

@@ -27,7 +27,7 @@ console.log(`bar=${BAR} limit=${LIMIT}`);
 // ------------------------- 限速 / 并发配置 -------------------------
 const RATE_MAX = 37; // 每个窗口最多请求数（官方 40，留余量）
 const RATE_WINDOW_MS = 2000; // 窗口长度
-const CONCURRENCY = 19; // 同时进行的请求数
+const CONCURRENCY = 18; // 同时进行的请求数
 const MAX_RETRY = 3; // 单个请求失败最多重试次数
 
 let coinBaseArr = []; // 合约列表
