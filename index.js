@@ -6,7 +6,7 @@ const sha256 = require("crypto-js/hmac-sha256");
 const Base64 = require("crypto-js/enc-base64");
 console.log("port: ", process.env.PORT);
 
-const { instruments, tickers, order, batchOrders } = require("./okxapis");
+const { instruments, tickers, order, batchOrders, candles } = require("./okxapis");
 
 let coinBaseArr = []; // 合约列表
 let privateSocket, publicSocket, businessSocket;
@@ -236,6 +236,13 @@ async function main() {
   ).sort((a, b) => a.minSzVal - b.minSzVal);
   console.log("监控合约数:", coinBaseArr.length);
 
+  for (const coinBase of coinBaseArr) {
+    const { instId } = coinBase;
+    const candles = await candles(instId, "1m", 30);
+    console.log(instId, candles);
+    return;
+  }
+  return;
 
   // ---------- private：登录成功后再订阅 ----------
   privateSocket = createSocket({
