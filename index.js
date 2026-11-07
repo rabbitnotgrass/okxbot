@@ -239,8 +239,9 @@ async function main() {
   for (const coinBase of coinBaseArr) {
     const { instId } = coinBase;
     const candlesData = await candles(instId, "1m", 30);
-    console.log(instId, candlesData);
-    return;
+    const r = checkExtreme(candlesData);
+if (r?.isLowest) console.log(instId, "最新K线创新低", r.low, "<", r.prevLow);
+if (r?.isHighest) console.log(instId, "最新K线创新高", r.high, ">", r.prevHigh);
   }
   return;
 
@@ -375,6 +376,32 @@ async function main() {
       }
     },
   });
+}
+
+/**
+ * 判断最新一根 K 线是否创出区间新高 / 新低
+ * @param {Array} candles OKX 返回的 K 线（最新在前）
+ * @param {Object} opts
+ *   - useConfirmedOnly: true 时忽略未走完的 K 线，把最近一根已确认的当作"最新"
+ *   - strict: true 严格突破（>、<）；false 允许相等（>=、<=）
+ */
+function checkExtreme(candles, { useConfirmedOnly = false, strict = true } = {}) {
+  let list = candles;
+  if (useConfirmedOnly) list = list.filter((c) => c[8] === "1");
+  if (list.length < 2) return null;
+
+  const [latest, ...rest] = list;
+  const high = Number(latest[2]);
+  const low = Number(latest[3]);
+
+  const prevHigh = Math.max(...rest.map((c) => Number(c[2])));
+  const prevLow = Math.min(...rest.map((c) => Number(c[3])));
+
+  return {
+    isHighest: strict ? high > prevHigh : high >= prevHigh,
+    isLowest: strict ? low < prevLow : low <= prevLow,
+    high, low, prevHigh, prevLow,
+  };
 }
 
 // 根据 K 线形态判断插针方向：逆着针的方向下单
