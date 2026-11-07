@@ -222,6 +222,7 @@ async function main() {
   const coinTickers = await tickers();
   const tickerMap = new Map(coinTickers.map((t) => [t.instId, t]));
   const leverageInfo = await accountLeverageInfo();
+  console.log(leverageInfo);
 
   for (const coinBase of coinBaseArr) {
     const { instId } = coinBase;
