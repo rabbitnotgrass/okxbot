@@ -365,7 +365,7 @@ async function main() {
       const confirmed = data.data[0][8];
       if (cha > coinObj.close20 && confirmed == 1) {
         console.log("监控到插针", instId, cha, coinObj.close20, data.data[0][0], data.data[0][8]);
-        redis.zadd("okx:pin", Date.now(), instId)
+        redis.zadd("okx:pin", { score: Date.now(), member: instId });
         // 这里进行快速下单
         // privateSocket.send({
         //   id: Date.now().toString(),
