@@ -24,8 +24,76 @@ if (!Number.isInteger(LIMIT) || LIMIT < 2 || LIMIT > 300) {
 }
 console.log(`bar=${BAR} limit=${LIMIT}`);
 
+// ------------------------- 限速 / 并发配置 -------------------------
+const RATE_MAX = 38; // 每个窗口最多请求数（官方 40，留余量）
+const RATE_WINDOW_MS = 2000; // 窗口长度
+const CONCURRENCY = 20; // 同时进行的请求数
+const MAX_RETRY = 3; // 单个请求失败最多重试次数
+
 let coinBaseArr = []; // 合约列表
 const amount = 0.5; // 下单价值
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * 滑动窗口限速器：任意 windowMs 内最多放行 max 个请求
+ * 用法: await acquire(); 然后再发请求
+ */
+function createRateLimiter(max, windowMs) {
+  const stamps = []; // 最近放行的时间戳
+  return async function acquire() {
+    while (true) {
+      const now = Date.now();
+      while (stamps.length && now - stamps[0] >= windowMs) stamps.shift();
+      if (stamps.length < max) {
+        stamps.push(now);
+        return;
+      }
+      await sleep(stamps[0] + windowMs - now + 5);
+    }
+  };
+}
+const acquire = createRateLimiter(RATE_MAX, RATE_WINDOW_MS);
+
+/**
+ * 带限速和重试的 candles 请求，最终失败返回 null
+ */
+async function fetchCandles(instId) {
+  for (let attempt = 0; attempt <= MAX_RETRY; attempt++) {
+    await acquire();
+    try {
+      const data = await candles(instId, BAR, LIMIT);
+      if (Array.isArray(data) && data.length) return data;
+      throw new Error("empty or invalid response");
+    } catch (err) {
+      if (attempt === MAX_RETRY) {
+        console.log(`${instId} candles 失败:`, err.message || err);
+        return null;
+      }
+      await sleep(500 * 2 ** attempt); // 指数退避：0.5s, 1s, 2s
+    }
+  }
+  return null;
+}
+
+/**
+ * 并发池：最多 concurrency 个 worker 同时处理，结果顺序与输入一致
+ */
+async function mapPool(items, concurrency, fn) {
+  const results = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (true) {
+      const i = next++;
+      if (i >= items.length) return;
+      results[i] = await fn(items[i], i);
+    }
+  }
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, items.length) }, worker),
+  );
+  return results;
+}
 
 // 小数位数，如 "0.01" -> 2, "1" -> 0
 function decimalsOf(str) {
@@ -120,7 +188,6 @@ async function main() {
     coinBase.askPx = ticker.askPx || ticker.last;
     coinBase.bidPx = ticker.bidPx || ticker.last;
     coinBase.minSzVal = calcMinSzVal(coinBase);
-    console.log(instId, coinBase.minSzVal);
     coinBase.close10 = calculateRiskPrice(coinBase, "long", 0.1);
     coinBase.close20 = calculateRiskPrice(coinBase, "long", 0.2);
     coinBase.close30 = calculateRiskPrice(coinBase, "long", 0.3);
@@ -136,15 +203,30 @@ async function main() {
     .sort((a, b) => a.minSzVal - b.minSzVal);
   console.log("监控合约数:", coinBaseArr.length);
 
-  for (const coinBase of coinBaseArr) {
-    const { instId } = coinBase;
-    const candlesData = await candles(instId, BAR, LIMIT);
-    const r = checkExtreme(candlesData);
+  // ---------- 并发 + 限速 拉取 K 线 ----------
+  const t0 = Date.now();
+  let done = 0;
+  const results = await mapPool(coinBaseArr, CONCURRENCY, async (coin) => {
+    const data = await fetchCandles(coin.instId);
+    done++;
+    if (done % 50 === 0 || done === coinBaseArr.length) {
+      console.log(`进度 ${done}/${coinBaseArr.length}`);
+    }
+    return data;
+  });
+  console.log(`K线拉取完成，耗时 ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+
+  // ---------- 按原顺序输出结果 ----------
+  coinBaseArr.forEach((coin, i) => {
+    const data = results[i];
+    if (!data) return;
+    const r = checkExtreme(data);
+    const tag = `[${BAR}x${LIMIT}]`;
     if (r?.isLowest)
-      console.log(instId, `[${BAR}x${LIMIT}] 最新K线创新低`, r.low, "<", r.prevLow);
+      console.log(coin.instId, `${tag} 最新K线创新低`, r.low, "<", r.prevLow);
     if (r?.isHighest)
-      console.log(instId, `[${BAR}x${LIMIT}] 最新K线创新高`, r.high, ">", r.prevHigh);
-  }
+      console.log(coin.instId, `${tag} 最新K线创新高`, r.high, ">", r.prevHigh);
+  });
 }
 
 /**
