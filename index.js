@@ -14,6 +14,7 @@ const {
   order,
   batchOrders,
   candles,
+  accountLeverageInfo
 } = require("./okxapis");
 
 const redis = Redis.fromEnv()
@@ -220,6 +221,7 @@ async function main() {
   coinBaseArr = await instruments();
   const coinTickers = await tickers();
   const tickerMap = new Map(coinTickers.map((t) => [t.instId, t]));
+  const leverageInfo = await accountLeverageInfo();
 
   for (const coinBase of coinBaseArr) {
     const { instId } = coinBase;
@@ -237,6 +239,13 @@ async function main() {
     coinBase.close20 = calculateRiskPrice(coinBase, "long", 0.2);
     coinBase.close30 = calculateRiskPrice(coinBase, "long", 0.3);
     coinBase.close50 = calculateRiskPrice(coinBase, "long", 0.5);
+    const coinLeverage = leverageInfo.find(e => e.instId === instId);
+    if(coinBase.lever != coinLeverage.lever) {
+      await setLeverage({
+        instId,
+        lever: coinBase.lever,
+      });
+    }
   }
   for (const coinBase of coinBaseArr) {
     if (!coinBase.basePrice) continue;
