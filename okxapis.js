@@ -288,6 +288,19 @@ async function amendAlgos(params) {
   return resp;
 }
 
+async function accountLeverageInfo(params) {
+  const apiUrl = `/account/leverage-info`;
+  let timestamp = new Date().toISOString();
+  const message = `${timestamp}GET/api/v5${apiUrl}`;
+  const hmac = CryptoJS.HmacSHA256(message, secretKey);
+  const signature = hmac.toString(CryptoJS.enc.Base64);
+  let data = await OkxClient.get(apiUrl, {
+    "OK-ACCESS-SIGN": signature,
+    "OK-ACCESS-TIMESTAMP": timestamp,
+  });
+  return data;
+}
+
 // 设置杠杆倍数
 async function setLeverage(params) {
   const apiUrl = "/account/set-leverage";
@@ -340,4 +353,5 @@ module.exports = {
   positions,
   userRuleAdd,
   amendAlgos,
+  accountLeverageInfo
 };
