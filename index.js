@@ -3,7 +3,7 @@ require("dotenv").config();
 const WebSocket = require("ws");
 const sha256 = require("crypto-js/hmac-sha256");
 const Base64 = require("crypto-js/enc-base64");
-import { Redis } from '@upstash/redis'
+const { Redis } = require('@upstash/redis')
 
 console.log("port: ", process.env.PORT);
 
