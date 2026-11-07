@@ -1,6 +1,7 @@
 // index.js
 require("dotenv").config();
-console.log("port: ", process.env.PORT);
+const { Redis } = require('@upstash/redis');
+const redis = Redis.fromEnv()
 
 const { instruments, tickers, candles } = require("./okxapis");
 
@@ -216,17 +217,27 @@ async function main() {
   });
   console.log(`K线拉取完成，耗时 ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 
+  const lowHighArr = [];
   // ---------- 按原顺序输出结果 ----------
   coinBaseArr.forEach((coin, i) => {
+    let lowHighItem = {
+        instId: coin.instId
+    }
     const data = results[i];
     if (!data) return;
     const r = checkExtreme(data);
     const tag = `[${BAR}x${LIMIT}]`;
     if (r?.isLowest)
+        lowHighItem.flag = -1;
+        lowHighItem['1s20'] = 1;
       console.log(coin.instId, `${tag} 最新K线创新低`, r.low, "<", r.prevLow);
     if (r?.isHighest)
+        lowHighItem.flag = 1;
+        lowHighItem['1s20'] = -1;
       console.log(coin.instId, `${tag} 最新K线创新高`, r.high, ">", r.prevHigh);
+      lowHighArr.push(lowHighItem);
   });
+  redis.set("okx:lowhigh", JSON.stringify(lowHighArr));
 }
 
 /**
