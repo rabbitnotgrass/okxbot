@@ -5,7 +5,13 @@ const sha256 = require("crypto-js/hmac-sha256");
 const Base64 = require("crypto-js/enc-base64");
 console.log("port: ", process.env.PORT);
 
-const { instruments, tickers, order, batchOrders, candles } = require("./okxapis");
+const {
+  instruments,
+  tickers,
+  order,
+  batchOrders,
+  candles,
+} = require("./okxapis");
 
 let coinBaseArr = []; // 合约列表
 let privateSocket, publicSocket, businessSocket;
@@ -139,7 +145,9 @@ function createSocket({ name, url, onOpen, onMessage }) {
         console.log(`${name} socket not open, drop message`);
         return false;
       }
-      sock.send(typeof payload === "string" ? payload : JSON.stringify(payload));
+      sock.send(
+        typeof payload === "string" ? payload : JSON.stringify(payload),
+      );
       return true;
     },
   };
@@ -230,19 +238,12 @@ async function main() {
     const f = calcSzByValue(coinBase, amount, "floor"); // 不超过
     coinBase.amountSz = f;
   }
-  coinBaseArr = coinBaseArr.filter(
-    (e) => e.settleCcy == "USDT" && e.minSzVal < 0.4,
-  ).sort((a, b) => a.minSzVal - b.minSzVal);
+  coinBaseArr = coinBaseArr
+    .filter((e) => e.settleCcy == "USDT" && e.minSzVal < 0.4)
+    .sort((a, b) => a.minSzVal - b.minSzVal);
   console.log("监控合约数:", coinBaseArr.length);
 
-  for (const coinBase of coinBaseArr) {
-    const { instId } = coinBase;
-    const candlesData = await candles(instId, "1m", 30);
-    const r = checkExtreme(candlesData);
-if (r?.isLowest) console.log(instId, "最新K线创新低", r.low, "<", r.prevLow);
-if (r?.isHighest) console.log(instId, "最新K线创新高", r.high, ">", r.prevHigh);
-  }
-
+  
 
   // ---------- private：登录成功后再订阅 ----------
   privateSocket = createSocket({
@@ -357,7 +358,7 @@ if (r?.isHighest) console.log(instId, "最新K线创新高", r.high, ">", r.prev
 
       const pinSide = getPinSide(open, high, low, close);
       if (cha > coinObj.close20 && pinSide == "buy") {
-        console.log("监控到插针", instId, cha, coinObj.close20);
+        console.log("监控到插针", instId, cha, coinObj.close20, data.data[0][0], data.data[0][8]);
         // 这里进行快速下单
         privateSocket.send({
           id: Date.now().toString(),
@@ -375,6 +376,16 @@ if (r?.isHighest) console.log(instId, "最新K线创新高", r.high, ">", r.prev
       }
     },
   });
+
+  for (const coinBase of coinBaseArr) {
+    const { instId } = coinBase;
+    const candlesData = await candles(instId, "1m", 30);
+    const r = checkExtreme(candlesData);
+    if (r?.isLowest)
+      console.log(instId, "最新K线创新低", r.low, "<", r.prevLow);
+    if (r?.isHighest)
+      console.log(instId, "最新K线创新高", r.high, ">", r.prevHigh);
+  }
 }
 
 /**
@@ -384,7 +395,10 @@ if (r?.isHighest) console.log(instId, "最新K线创新高", r.high, ">", r.prev
  *   - useConfirmedOnly: true 时忽略未走完的 K 线，把最近一根已确认的当作"最新"
  *   - strict: true 严格突破（>、<）；false 允许相等（>=、<=）
  */
-function checkExtreme(candles, { useConfirmedOnly = false, strict = true } = {}) {
+function checkExtreme(
+  candles,
+  { useConfirmedOnly = false, strict = true } = {},
+) {
   let list = candles;
   if (useConfirmedOnly) list = list.filter((c) => c[8] === "1");
   if (list.length < 2) return null;
@@ -399,7 +413,10 @@ function checkExtreme(candles, { useConfirmedOnly = false, strict = true } = {})
   return {
     isHighest: strict ? high > prevHigh : high >= prevHigh,
     isLowest: strict ? low < prevLow : low <= prevLow,
-    high, low, prevHigh, prevLow,
+    high,
+    low,
+    prevHigh,
+    prevLow,
   };
 }
 
