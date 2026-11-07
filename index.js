@@ -357,22 +357,22 @@ async function main() {
       if (!coinObj || !coinObj.close20) return; // 阈值没算出来就不下单
 
       const pinSide = getPinSide(open, high, low, close);
-      if (cha > coinObj.close20 && pinSide == "buy") {
+      if (cha > coinObj.close20) {
         console.log("监控到插针", instId, cha, coinObj.close20, data.data[0][0], data.data[0][8]);
         // 这里进行快速下单
-        privateSocket.send({
-          id: Date.now().toString(),
-          op: "order",
-          args: [
-            {
-              side: pinSide,
-              instId,
-              tdMode: "isolated",
-              ordType: "market",
-              sz: coinObj.minSz,
-            },
-          ],
-        });
+        // privateSocket.send({
+        //   id: Date.now().toString(),
+        //   op: "order",
+        //   args: [
+        //     {
+        //       side: pinSide,
+        //       instId,
+        //       tdMode: "isolated",
+        //       ordType: "market",
+        //       sz: coinObj.minSz,
+        //     },
+        //   ],
+        // });
       }
     },
   });
