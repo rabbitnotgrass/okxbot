@@ -288,8 +288,8 @@ async function amendAlgos(params) {
   return resp;
 }
 
-async function accountLeverageInfo() {
-  const apiUrl = `/account/leverage-info?mgnMode=isolated`;
+async function accountLeverageInfo(instId) {
+  const apiUrl = `/account/leverage-info?instId=${instId}&mgnMode=isolated`;
   let timestamp = new Date().toISOString();
   const message = `${timestamp}GET/api/v5${apiUrl}`;
   const hmac = CryptoJS.HmacSHA256(message, secretKey);
