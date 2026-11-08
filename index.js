@@ -3,10 +3,9 @@ require("dotenv").config();
 const WebSocket = require("ws");
 const sha256 = require("crypto-js/hmac-sha256");
 const Base64 = require("crypto-js/enc-base64");
-const { Redis } = require('@upstash/redis')
+const { Redis } = require("@upstash/redis");
 
 console.log("port: ", process.env.PORT);
-
 
 const {
   instruments,
@@ -14,10 +13,10 @@ const {
   order,
   batchOrders,
   candles,
-  accountLeverageInfo
+  accountLeverageInfo,
 } = require("./okxapis");
 
-const redis = Redis.fromEnv()
+const redis = Redis.fromEnv();
 
 let coinBaseArr = []; // 合约列表
 let privateSocket, publicSocket, businessSocket;
@@ -249,8 +248,6 @@ async function main() {
     .sort((a, b) => a.minSzVal - b.minSzVal);
   console.log("监控合约数:", coinBaseArr.length);
 
-  
-
   // ---------- private：登录成功后再订阅 ----------
   privateSocket = createSocket({
     name: "private",
@@ -365,7 +362,14 @@ async function main() {
       const pinSide = getPinSide(open, high, low, close);
       const confirmed = data.data[0][8];
       if (cha > coinObj.close20 && confirmed == 1) {
-        console.log("监控到插针", instId, cha, coinObj.close20, data.data[0][0], data.data[0][8]);
+        console.log(
+          "监控到插针",
+          instId,
+          cha,
+          coinObj.close20,
+          data.data[0][0],
+          data.data[0][8],
+        );
         redis.zadd("okx:pin", { score: Date.now(), member: instId });
         // 这里进行快速下单
         // privateSocket.send({
@@ -384,7 +388,6 @@ async function main() {
       }
     },
   });
-
 }
 
 /**
