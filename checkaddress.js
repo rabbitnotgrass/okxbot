@@ -94,8 +94,7 @@ async function main() {
       break;
     }
 
-    // 每1000次打印进度
-    if (count % 1000 === 0) {
+    if (count % 10000 === 0) {
       console.error(new Date(), address, randomStr);
       count = 0;
     }
