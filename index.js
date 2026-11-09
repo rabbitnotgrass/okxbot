@@ -397,7 +397,7 @@ async function main() {
           clOrdId,
         };
         order(info).then((res) => {
-          console.log('下单结果');
+          console.log('下单结果', res);
         })
       }
     },
