@@ -399,6 +399,22 @@ async function userRuleAdd(params) {
   return resp;
 }
 
+
+// 查看策略委托订单 
+async function tradeOrderAlgoGet(algoClOrdId) {
+  const apiUrl = `/trade/order-algo?algoClOrdId=${algoClOrdId}`;
+  let timestamp = new Date().toISOString();
+  const message = `${timestamp}GET/api/v5${apiUrl}`;
+  const hmac = CryptoJS.HmacSHA256(message, secretKey);
+  const signature = hmac.toString(CryptoJS.enc.Base64);
+  let data = await OkxClient.get(apiUrl, {
+    "OK-ACCESS-SIGN": signature,
+    "OK-ACCESS-TIMESTAMP": timestamp,
+  });
+  return data;
+}
+
+
 // 查看策略委托订单 https://www.okx.com/docs-v5/zh/#trading-account-rest-api-get-algo-order-list
 async function ordersAlgoPending(ordType, instId) {
   let ordTypeParam = ordType ? `&ordType=${ordType}` : "";
@@ -444,5 +460,6 @@ module.exports = {
   valueToSz,
   tradeOrderAlgo,
   ordersAlgoPending,
-  decimals
+  decimals,
+  tradeOrderAlgoGet
 };
