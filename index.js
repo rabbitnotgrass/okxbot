@@ -396,7 +396,9 @@ async function main() {
           tdMode: "optimal_limit_ioc",
           clOrdId,
         };
-        order(info);
+        order(info).then((res) => {
+          console.log('下单结果');
+        })
       }
     },
   });
