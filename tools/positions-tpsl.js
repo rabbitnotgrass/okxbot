@@ -6,7 +6,7 @@ const {
   tradeOrderAlgoGet,
   tradeOrderAlgo,
   ordersAlgoPending,
-  tradeCancelAlgo,
+  tradeCancelAlgos,
 } = require("../okxapis");
 
 
@@ -17,7 +17,7 @@ async function main() {
     instrumentsPlus(),
     ordersAlgoPending(),
   ]);
-
+console.log(pengdingAlgo);
   const activeIds = new Set(
     positionsData.map((p) => `${p.instId.replaceAll("-", "")}sl`),
   );
@@ -40,10 +40,7 @@ async function main() {
         for (let i = 0; i < cancelList.length; i += 10) {
       const batch = cancelList.slice(i, i + 10);
 
-      console.log("清理无效止损委托:", batch);
-
-      const result = await tradeCancelAlgo(batch);
-      console.log("取消结果:", result);
+      const result = await tradeCancelAlgos(batch);
     }
   for (const position of positionsData) {
     const algoClOrdId = `${position.instId.replaceAll("-", "")}sl`;
@@ -51,7 +48,6 @@ async function main() {
       (item) => item.instId == position.instId,
     );
     const orderAlgo = await tradeOrderAlgoGet(algoClOrdId);
-    console.log(orderAlgo);
 
     if (orderAlgo.length == 0 || orderAlgo[0].state == "canceled") {
       const slSide = position.pos < 0 ? "buy" : "sell";
@@ -69,7 +65,6 @@ async function main() {
         slTriggerPx: tpTriggerPx,
         slOrdPx: tpTriggerPx,
       };
-      console.log(info);
       tradeOrderAlgo(info).then((res) => {
         console.log(res);
       });

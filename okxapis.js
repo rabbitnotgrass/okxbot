@@ -401,8 +401,8 @@ async function tradeOrderAlgo(info) {
   return apiResp;
 }
 
-async function tradeCancelAlgo(info) {
-  const apiUrl = "/trade/cancel-algo";
+async function tradeCancelAlgos(info) {
+  const apiUrl = "/trade/cancel-algos";
   let timestamp = new Date().toISOString();
   const body = JSON.stringify(info);
   const message = timestamp + "POST/api/v5" + apiUrl + body;
@@ -433,7 +433,7 @@ async function tradeOrderAlgoGet(algoClOrdId) {
 
 
 // 查看策略委托订单 https://www.okx.com/docs-v5/zh/#trading-account-rest-api-get-algo-order-list
-async function ordersAlgoPending(ordType, instId) {
+async function ordersAlgoPending(ordType = "conditional", instId) {
   let ordTypeParam = ordType ? `&ordType=${ordType}` : "";
   let instIdParam = instId ? `&instId=${instId}` : "";
   const apiUrl = `/trade/orders-algo-pending?instType=SWAP${ordTypeParam}${instIdParam}`;
@@ -479,5 +479,5 @@ module.exports = {
   ordersAlgoPending,
   decimals,
   tradeOrderAlgoGet,
-  tradeCancelAlgo
+  tradeCancelAlgos
 };
