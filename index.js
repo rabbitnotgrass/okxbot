@@ -281,8 +281,8 @@ async function main() {
 
   for (const coinBase of coinBaseArr) {
     
-    const { instId, minSzVal } = coinBase;
-    console.log(instId, minSzVal)
+    const { instId, minSzVal, close20 } = coinBase;
+    console.log(instId, minSzVal, close20)
     const ticker = tickerMap.get(instId);
     // 没行情的跳过；askPx 为空时用 last 兜底
     const px = Number(ticker?.askPx) || Number(ticker?.last);
@@ -417,7 +417,7 @@ async function main() {
       const confirmed = data.data[0][8];
 
       if (cha > coinObj.close20 && confirmed == 1) {
-        console.log('有插针哦')
+        console.log('有插针哦', pinSide)
         // 没有明确插针方向，不下单
         if (!pinSide) return;
 
