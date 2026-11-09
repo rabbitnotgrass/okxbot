@@ -370,6 +370,7 @@ async function main() {
           coinObj.close20,
           data.data[0][0],
           data.data[0][8],
+          pinSide
         );
         redis.zadd("okx:pin", { score: Date.now(), member: instId });
         // 这里进行快速下单
