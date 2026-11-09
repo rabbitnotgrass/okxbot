@@ -298,7 +298,7 @@ async function main() {
     coinBase.amountSz = f;
   }
   coinBaseArr = coinBaseArr
-    .filter((e) => e.settleCcy == "USDT" && e.minSzVal < 0.4)
+    .filter((e) => e.settleCcy == "USDT" && e.minSzVal < 0.1)
     .sort((a, b) => a.minSzVal - b.minSzVal);
   console.log("监控合约数:", coinBaseArr.length);
 
