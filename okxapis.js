@@ -1,5 +1,5 @@
 const CryptoJS = require("crypto-js");
-const  OkxClient  = require("./OkxClient");
+const OkxClient = require("./OkxClient");
 const secretKey = process.env.SECRETKEY;
 
 async function historyCandles(item, bar, limit, before, after) {
@@ -7,7 +7,7 @@ async function historyCandles(item, bar, limit, before, after) {
   let beforeParam = before ? `&before=${before}` : "";
   let afterParam = after ? `&after=${after}` : "";
   let arr = await OkxClient.get(
-    `/market/history-candles?instId=${instId}&bar=${bar}&limit=${limit}${beforeParam}${afterParam}`
+    `/market/history-candles?instId=${instId}&bar=${bar}&limit=${limit}${beforeParam}${afterParam}`,
   );
   return arr;
 }
@@ -16,7 +16,7 @@ async function markPriceCandles(instId, bar, limit, before, after) {
   let beforeParam = before ? `&before=${before}` : "";
   let afterParam = after ? `&after=${after}` : "";
   let arr = await OkxClient.get(
-    `/market/mark-price-candles?instId=${instId}&bar=${bar}&limit=${limit}${beforeParam}${afterParam}`
+    `/market/mark-price-candles?instId=${instId}&bar=${bar}&limit=${limit}${beforeParam}${afterParam}`,
   );
   return arr;
 }
@@ -26,24 +26,75 @@ async function candles(item, bar, limit, before, after) {
   let beforeParam = before ? `&before=${before}` : "";
   let afterParam = after ? `&after=${after}` : "";
   let arr = await OkxClient.get(
-    `/market/candles?instId=${instId}&bar=${bar}&limit=${limit}${beforeParam}${afterParam}`
+    `/market/candles?instId=${instId}&bar=${bar}&limit=${limit}${beforeParam}${afterParam}`,
   );
   return arr;
 }
 
 // https://www.okx.com/docs-v5/zh/#public-data-rest-api-get-instruments
-async function instruments(item, bar, limit, before, after) {
+async function instruments() {
   let arr = await OkxClient.get(`/public/instruments?instType=SWAP`);
   return arr;
 }
+// const TAKER_FEE = 0.0005; 
+// function decimals(numStr) {
+//   const s = String(numStr);
+//   const i = s.indexOf(".");
+//   return i < 0 ? 0 : s.length - i - 1;
+// }
+// async function instrumentsPlus() {
+//   const [arr, tickersArr] = await Promise.all([
+//     OkxClient.get(`/public/instruments?instType=SWAP`),
+//     tickers(),
+//   ]);
+
+//   const lastMap = new Map(
+//     tickersArr.map((t) => [t.instId, parseFloat(t.last)]),
+//   );
+
+//   return arr
+//     .filter(
+//       (e) =>
+//         e.ctType === "linear" && e.settleCcy === "USDT" && e.state === "live",
+//     )
+//     .map((e) => {
+//       const price = lastMap.get(e.instId) || 0;
+//       const ctSize = parseFloat(e.ctVal) * (parseFloat(e.ctMult) || 1); // 每张对应多少币
+//       const minSz = parseFloat(e.minSz);
+//       return {
+//         ...e,
+//         price, // 最新成交价
+//         ctSize, // 每张币数量
+//         minValue: minSz * ctSize * price, // 最小下单量价值(USDT)
+//       };
+//     });
+// }
+
+// // 指定 USDT 价值 -> 下单张数（向下取整到 lotSz，不足 minSz 返回 null）
+// function valueToSz(inst, valueUsdt, price = inst.price) {
+//   const lotSz = parseFloat(inst.lotSz);
+//   const minSz = parseFloat(inst.minSz);
+//   let sz = valueUsdt / (inst.ctSize * price);
+//   sz = Math.floor(sz / lotSz + 1e-9) * lotSz;
+//   if (sz < minSz) return null;
+//   return sz.toFixed(decimals(inst.lotSz));
+// }
 
 // 获取标记价格
 async function markPrice(instId) {
   let arr = await OkxClient.get(
-    `/public/mark-price?instId=${instId}&instType=SWAP`
+    `/public/mark-price?instId=${instId}&instType=SWAP`,
   );
   let element = arr[0];
   return element.markPx;
+}
+
+// https://www.okx.com/docs-v5/zh/#public-data-rest-api-get-position-tiers
+async function positionTiers(instId) {
+  let arr = await OkxClient.get(
+    `/public/position-tiers?instId=${instId}&instType=SWAP`,
+  );
+  return arr;
 }
 
 // https://www.okx.com/docs-v5/zh/#order-book-trading-copy-trading-ws-lead-trading-notification-channel
@@ -353,5 +404,6 @@ module.exports = {
   positions,
   userRuleAdd,
   amendAlgos,
-  accountLeverageInfo
+  accountLeverageInfo,
+  positionTiers
 };
