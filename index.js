@@ -392,8 +392,8 @@ async function main() {
           side: pinSide,
           px: coinObj.tickSz,
           sz: coinObj.minSz,
-          ordType: "limit",
-          tdMode: "optimal_limit_ioc",
+          ordType: "optimal_limit_ioc",
+          tdMode: "isolated",
           clOrdId,
         };
         order(info).then((res) => {
