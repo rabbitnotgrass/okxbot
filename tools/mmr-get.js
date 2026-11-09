@@ -18,7 +18,7 @@ async function refreshPositionTiers() {
     ...new Set(
       list
         .filter((e) => e.ctType === "linear" && e.settleCcy === "USDT" && e.state === "live")
-        .map((e) => e.instFamily)
+        .map((e) => e.instId)
     ),
   ];
 
