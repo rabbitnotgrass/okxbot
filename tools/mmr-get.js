@@ -6,53 +6,49 @@ const { Redis } = require("@upstash/redis");
 const redis = Redis.fromEnv();
 
 const KEY = "okx:swap:position-tiers";
-const BATCH = 5;           // 每次请求的 instFamily 数量上限
-const GAP_MS = 220;        // 限速 10次/2s，每次请求间隔 > 200ms，留点余量
+const GAP_MS = 220; // 限速 10次/2s，每次间隔 > 200ms
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function refreshPositionTiers() {
-  // 1. 所有 USDT 本位永续的 instFamily
-  const list = await instruments();
-  const families = [
-    ...new Set(
-      list
-        .filter((e) => e.ctType === "linear" && e.settleCcy === "USDT" && e.state === "live")
-        .map((e) => e.instId)
-    ),
-  ];
+// 带一次重试（限速或网络抖动）
+async function fetchTiers(instFamily, instId) {
+  try {
+    return await positionTiers(instFamily, instId);
+  } catch (err) {
+    await sleep(1000);
+    return await positionTiers(instFamily, instId);
+  }
+}
 
-  // 2. 分批请求，按限速间隔
-  const data = {}; // { [instFamily]: tier[] }
+async function refreshPositionTiers() {
+  // 1. 所有 USDT 本位永续合约
+  const list = await instruments();
+  const insts = list.filter(
+    (e) => e.ctType === "linear" && e.settleCcy === "USDT" && e.state === "live"
+  );
+
+  // 2. 逐个请求
+  const data = {}; // { [instId]: tier[] }
   const failed = [];
-  for (let i = 0; i < families.length; i += BATCH) {
-    const chunk = families.slice(i, i + BATCH);
+  for (const e of insts) {
     try {
-      const arr = await positionTiers(chunk.join(","));
-      for (const t of arr) {
-        const key = t.instFamily || t.uly;
-        (data[key] ||= []).push(t);
-      }
+      const arr = await fetchTiers(e.instFamily, e.instId);
+      data[e.instId] = arr.sort((a, b) => Number(a.tier) - Number(b.tier));
     } catch (err) {
-      console.error("请求失败", chunk, err.message || err);
-      failed.push(...chunk);
+      console.error("请求失败", e.instId, err.message || err);
+      failed.push(e.instId);
     }
     await sleep(GAP_MS);
   }
 
-  // 3. 档位按 tier 升序
-  for (const k of Object.keys(data)) {
-    data[k].sort((a, b) => Number(a.tier) - Number(b.tier));
-  }
-
-  // 4. 直接 set
+  // 3. 直接 set
   await redis.set(KEY, { updatedAt: Date.now(), data });
 
-  console.log(`品种 ${families.length}，成功 ${Object.keys(data).length}，失败 ${failed.length}`);
+  console.log(`合约 ${insts.length}，成功 ${Object.keys(data).length}，失败 ${failed.length}`);
   return { data, failed };
 }
 
-// 一次取出全部：{ updatedAt, data: { [instFamily]: tier[] } }
+// 一次取出全部：{ updatedAt, data: { [instId]: tier[] } }
 async function getPositionTiers() {
   return await redis.get(KEY);
 }
