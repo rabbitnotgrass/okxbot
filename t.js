@@ -25,6 +25,16 @@
 
   let instruments = [];
 
+  function valueToSz(inst, valueUsdt, price) {
+    const ctSize = inst.ctVal * parseFloatinst.ctMult;
+  
+    let sz = (valueUsdt * inst.lever) / (ctSize * price);
+    sz = Math.floor(sz / inst.lotSz + 1e-9) * inst.lotSz; // 1e-9 防止浮点误差少算一格
+    if (sz < inst.minSz) return null;
+  
+    return sz.toFixed(decimals(inst.lotSz)); // OKX 的 sz 要传字符串，且精度别超过 lotSz
+  }
+
   async function baseReq(apiUrl, info, method = "POST") {
     let timestamp = new Date().toISOString();
     const body = JSON.stringify(info);
@@ -57,16 +67,61 @@
   };
 
   const publicPriceLimit = async function publicPriceLimit(instId) {
-    let resp = await fetch(`${okxApiUrlBase}/public/price-limit?instId=${instId}`);
+    let resp = await fetch(
+      `${okxApiUrlBase}/public/price-limit?instId=${instId}`,
+    );
     let jsonResp = await resp.json();
     return jsonResp.data;
-  }
+  };
 
   const marketTicker = async function marketTicker(instId) {
     let resp = await fetch(`${okxApiUrlBase}/market/ticker?instId=${instId}`);
     let jsonResp = await resp.json();
     console.log("market ticker", jsonResp);
     return jsonResp.data;
+  };
+
+  const marketTickers = async function marketTickers() {
+    let resp = await fetch(`${okxApiUrlBase}/market/tickers?instType=SWAP`);
+    let jsonResp = await resp.json();
+    console.log("market tickers", jsonResp);
+    return jsonResp.data;
+  };
+
+  function decimals(numStr) {
+    const s = String(numStr);
+    const i = s.indexOf(".");
+    return i < 0 ? 0 : s.length - i - 1;
+  }
+
+  const instrumentsPlus = async function instruments() {
+    const instruments = await publicInstruments();
+    const tickers = await marketTickers();
+    const lastMap = new Map(tickers.map((t) => [t.instId, parseFloat(t.last)]));
+    return instruments.map((e) => {
+      const price = lastMap.get(e.instId) || 0;
+      const minSzVal = (e.minSz * e.ctVal * e.ctMult * price) / e.lever;
+      const dp = decimals(e.tickSz);
+      return {
+        ...e,
+        price, // 最新成交价
+        dp,
+        minValue: minSzVal, // 最小下单量价值(USDT)
+        close20: (price * 0.2) / e.lever, // 20% 收盘价
+        close50: (price * 0.5) / e.lever, // 50% 收盘价
+        close100: (price * 1) / e.lever, // 100% 收盘价
+      };
+    });
+  };
+
+  const positionTiers = async function positionTiers(
+    instFamily = "ETH-USDT",
+    instId = "ETH-USDT-SWAP",
+  ) {
+    let resp = await baseReq(
+      `/public/position-tiers?instFamily=${instFamily}&instId=${instId}&instType=SWAP&tdMode=isolated`,
+    );
+    return resp;
   };
 
   const tradeOrder = async function tradeOrder(info) {
@@ -91,31 +146,35 @@
     return baseReq("/trade/close-position", { instId, mgnMode: "isolated" });
   };
 
-  const instIdNavigate = async function instIdNavigate(instId = "ETH-USDT-SWAP") {
-    const instInfo = instruments.find(e => e.instId == instId);
-    const clOrdId = `${instId.replaceAll('-', '')}nav`
+  const instIdNavigate = async function instIdNavigate(
+    instId = "ETH-USDT-SWAP",
+  ) {
+    const instInfo = instruments.find((e) => e.instId == instId);
+    const clOrdId = `${instId.replaceAll("-", "")}nav`;
     const info = {
-        instId,
-        side: "buy",
-        px: instInfo.tickSz,
-        sz: instInfo.minSz,
-        ordType: "limit",
-        tdMode: "isolated",
-        clOrdId
-      };
+      instId,
+      side: "buy",
+      px: instInfo.tickSz,
+      sz: instInfo.minSz,
+      ordType: "limit",
+      tdMode: "isolated",
+      clOrdId,
+    };
     await tradeOrder(info);
     await sleep(500);
-    const btnElements = document.querySelectorAll('button.okui-plain-button.table-item-title.inst-name.link');
-const btnElement = Array.from(btnElements).find(e => {
-  const textContent = e.textContent.trim();
-  console.log(textContent, instInfo.webTextContent);
-  return textContent == instInfo.webTextContent;
-});
+    const btnElements = document.querySelectorAll(
+      "button.okui-plain-button.table-item-title.inst-name.link",
+    );
+    const btnElement = Array.from(btnElements).find((e) => {
+      const textContent = e.textContent.trim();
+      console.log(textContent, instInfo.webTextContent);
+      return textContent == instInfo.webTextContent;
+    });
     btnElement.click();
     setTimeout(() => {
-      tradeCancelOrder({ instId, clOrdId })
+      tradeCancelOrder({ instId, clOrdId });
     }, 2500);
-  }
+  };
 
   function sleep(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
@@ -228,7 +287,10 @@ const btnElement = Array.from(btnElements).find(e => {
     publicInstruments,
     accountPositions,
     closePosition,
-    instIdNavigate
+    instIdNavigate,
+    positionTiers,
+    instrumentsPlus,
+    marketTickers,
   };
 
   // ======================================================================
@@ -338,11 +400,11 @@ const btnElement = Array.from(btnElements).find(e => {
       #lh-panel .lh-none { color: #4b5063; }
       #lh-panel .lh-empty { padding: 24px 0; text-align: center; color: #6f7487; }
     `;
-style.textContent =
-  css +
-  css.replaceAll("#lh-panel", "#pos-panel") +
-  css.replaceAll("#lh-panel", "#pin-panel") +
-  `
+    style.textContent =
+      css +
+      css.replaceAll("#lh-panel", "#pos-panel") +
+      css.replaceAll("#lh-panel", "#pin-panel") +
+      `
   #pos-panel { left: auto; right: 16px; width: 640px; }
   #pos-panel .lh-status { max-width: 460px; }
   #pin-panel { left: auto; right: 16px; bottom: auto; top: 16px; width: 420px; }
@@ -373,31 +435,31 @@ style.textContent =
     );
   }
 
-      async function quickLimitOrder(instId, side) {
-      const inst = instruments.find((it) => it.instId === instId);
-      if (!inst) return console.error("未找到合约:", instId);
-      const ticker = (await marketTicker(instId))?.[0];
-      const px = side === "buy" ? ticker?.bidPx : ticker?.askPx; // 买一 / 卖一
-      if (!px) throw new Error("获取买一/卖一价失败");
+  async function quickLimitOrder(instId, side) {
+    const inst = instruments.find((it) => it.instId === instId);
+    if (!inst) return console.error("未找到合约:", instId);
+    const ticker = (await marketTicker(instId))?.[0];
+    const px = side === "buy" ? ticker?.bidPx : ticker?.askPx; // 买一 / 卖一
+    if (!px) throw new Error("获取买一/卖一价失败");
 
-      const clOrdId = `${instId.replaceAll("-", "")}`;
-      const sz = inst.minSz;
-      const info = {
-        instId,
-        side,
-        px,
-        sz,
-        ordType: "optimal_limit_ioc",
-        tdMode: "isolated",
-        clOrdId,
-      };
-      const res = await tradeOrder(info);
-      setTimeout(() => {
-        tradeCancelOrder({ instId, clOrdId })
-          .then((r) => console.log("撤单结果", r))
-          .catch((e) => console.error("撤单失败", e));
-      }, 3000);
-    }
+    const clOrdId = `${instId.replaceAll("-", "")}`;
+    const sz = inst.minSz;
+    const info = {
+      instId,
+      side,
+      px,
+      sz,
+      ordType: "optimal_limit_ioc",
+      tdMode: "isolated",
+      clOrdId,
+    };
+    const res = await tradeOrder(info);
+    setTimeout(() => {
+      tradeCancelOrder({ instId, clOrdId })
+        .then((r) => console.log("撤单结果", r))
+        .catch((e) => console.error("撤单失败", e));
+    }, 3000);
+  }
 
   function createPanel() {
     injectStyle();
@@ -492,8 +554,6 @@ style.textContent =
       // TODO: 在这里补充具体操作
       instIdNavigate(instId);
     });
-
-
 
     async function refresh() {
       refreshBtn.disabled = true;
@@ -632,7 +692,6 @@ style.textContent =
       const btn = e.target.closest(".pos-close");
       if (!btn) return;
 
-
       btn.disabled = true;
       try {
         let info = {
@@ -641,8 +700,8 @@ style.textContent =
           side: isLong(p) ? "sell" : "buy",
           ordType: "limit",
           sz: Math.abs(p.pos),
-        }
-        console.log('info', info)
+        };
+        console.log("info", info);
         await quickLimitOrder(p.instId, info.side);
         // const info = { instId: p.instId, mgnMode: p.mgnMode, autoCxl: true };
         // if (p.posSide && p.posSide !== "net") info.posSide = p.posSide; // 开平仓模式必须带
@@ -661,13 +720,13 @@ style.textContent =
   }
 
   function createPinPanel() {
-  const PIN_KEY = "okx:pin";
-  const WINDOW_MS = 5 * 60 * 1000; // 取最近 5 分钟
-  const REFRESH_MS = 2000;
+    const PIN_KEY = "okx:pin";
+    const WINDOW_MS = 5 * 60 * 1000; // 取最近 5 分钟
+    const REFRESH_MS = 2000;
 
-  const panel = document.createElement("div");
-  panel.id = "pin-panel";
-  panel.innerHTML = `
+    const panel = document.createElement("div");
+    panel.id = "pin-panel";
+    panel.innerHTML = `
     <div class="lh-head">
       <div class="lh-title">插针 <span class="lh-count">0</span></div>
       <div class="lh-toggle">收起 ▾</div>
@@ -686,44 +745,45 @@ style.textContent =
         </table>
       </div>
     </div>`;
-  document.body.appendChild(panel);
+    document.body.appendChild(panel);
 
-  const $ = (sel) => panel.querySelector(sel);
-  const tbody = $("tbody");
-  const statusEl = $(".lh-status");
-  const countEl = $(".lh-count");
-  const refreshBtn = $(".lh-refresh");
-  const toggleEl = $(".lh-toggle");
-  let loading = false;
+    const $ = (sel) => panel.querySelector(sel);
+    const tbody = $("tbody");
+    const statusEl = $(".lh-status");
+    const countEl = $(".lh-count");
+    const refreshBtn = $(".lh-refresh");
+    const toggleEl = $(".lh-toggle");
+    let loading = false;
 
-  function setStatus(text, type = "") {
-    statusEl.classList.remove("err", "ok");
-    if (type) statusEl.classList.add(type);
-    statusEl.textContent = text;
-    statusEl.title = text;
-  }
-
-  $(".lh-head").addEventListener("click", () => {
-    const collapsed = panel.classList.toggle("collapsed");
-    toggleEl.textContent = collapsed ? "展开 ▸" : "收起 ▾";
-  });
-
-  function ago(ms) {
-    const s = Math.max(0, Math.floor(ms / 1000));
-    return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${s % 60}s`;
-  }
-
-  function render(list) {
-    countEl.textContent = list.length;
-    if (!list.length) {
-      tbody.innerHTML = '<tr><td colspan="4" class="lh-empty">暂无插针</td></tr>';
-      return;
+    function setStatus(text, type = "") {
+      statusEl.classList.remove("err", "ok");
+      if (type) statusEl.classList.add(type);
+      statusEl.textContent = text;
+      statusEl.title = text;
     }
-    const now = Date.now();
-    tbody.innerHTML = list
-      .map((it) => {
-        const base = String(it.member).replace(/-USDT-SWAP$/, "");
-        return `
+
+    $(".lh-head").addEventListener("click", () => {
+      const collapsed = panel.classList.toggle("collapsed");
+      toggleEl.textContent = collapsed ? "展开 ▸" : "收起 ▾";
+    });
+
+    function ago(ms) {
+      const s = Math.max(0, Math.floor(ms / 1000));
+      return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${s % 60}s`;
+    }
+
+    function render(list) {
+      countEl.textContent = list.length;
+      if (!list.length) {
+        tbody.innerHTML =
+          '<tr><td colspan="4" class="lh-empty">暂无插针</td></tr>';
+        return;
+      }
+      const now = Date.now();
+      tbody.innerHTML = list
+        .map((it) => {
+          const base = String(it.member).replace(/-USDT-SWAP$/, "");
+          return `
           <tr data-inst="${escapeHtml(it.member)}">
             <td class="lh-inst">${escapeHtml(base)}<small>-USDT</small></td>
             <td>${new Date(it.score).toLocaleTimeString()}</td>
@@ -734,67 +794,71 @@ style.textContent =
               <button class="lh-btn lh-sell pin-sell">卖</button>
             </td>
           </tr>`;
-      })
-      .join("");
-  }
-
-  async function refresh() {
-    if (loading) return; // 上一次没返回就跳过，避免请求堆积
-    loading = true;
-    try {
-      const list = await zrangebyscore(PIN_KEY, Date.now() - WINDOW_MS, "+inf");
-      list.sort((a, b) => b.score - a.score); // 最新的在最上面
-      render(list);
-      setStatus("更新于 " + new Date().toLocaleTimeString());
-    } catch (err) {
-      console.error("刷新插针失败:", err);
-      setStatus("加载失败: " + (err.message || err), "err");
-    } finally {
-      loading = false;
+        })
+        .join("");
     }
-  }
 
-  tbody.addEventListener("click", async (e) => {
-    const instId = e.target.closest("tr")?.dataset.inst;
-    if (!instId) return;
-
-    const buyBtn = e.target.closest(".pin-buy");
-    const sellBtn = e.target.closest(".pin-sell");
-    if (buyBtn || sellBtn) {
-      const btn = buyBtn || sellBtn;
-      btn.disabled = true;
+    async function refresh() {
+      if (loading) return; // 上一次没返回就跳过，避免请求堆积
+      loading = true;
       try {
-        await quickLimitOrder(instId, buyBtn ? "buy" : "sell");
-        setStatus(`已提交${buyBtn ? "买" : "卖"}单 ${instId}`, "ok");
+        const list = await zrangebyscore(
+          PIN_KEY,
+          Date.now() - WINDOW_MS,
+          "+inf",
+        );
+        list.sort((a, b) => b.score - a.score); // 最新的在最上面
+        render(list);
+        setStatus("更新于 " + new Date().toLocaleTimeString());
       } catch (err) {
-        console.error("下单失败:", err);
-        setStatus(`下单失败 ${instId}: ${err.message || err}`, "err");
+        console.error("刷新插针失败:", err);
+        setStatus("加载失败: " + (err.message || err), "err");
       } finally {
-        btn.disabled = false;
+        loading = false;
       }
-      return;
     }
 
-    if (e.target.closest(".pin-go")) {
-      instIdNavigate(instId);
-      return;
-    }
-  });
+    tbody.addEventListener("click", async (e) => {
+      const instId = e.target.closest("tr")?.dataset.inst;
+      if (!instId) return;
 
-  refreshBtn.addEventListener("click", refresh);
-  refresh();
-  setInterval(refresh, REFRESH_MS);
-}
+      const buyBtn = e.target.closest(".pin-buy");
+      const sellBtn = e.target.closest(".pin-sell");
+      if (buyBtn || sellBtn) {
+        const btn = buyBtn || sellBtn;
+        btn.disabled = true;
+        try {
+          await quickLimitOrder(instId, buyBtn ? "buy" : "sell");
+          setStatus(`已提交${buyBtn ? "买" : "卖"}单 ${instId}`, "ok");
+        } catch (err) {
+          console.error("下单失败:", err);
+          setStatus(`下单失败 ${instId}: ${err.message || err}`, "err");
+        } finally {
+          btn.disabled = false;
+        }
+        return;
+      }
+
+      if (e.target.closest(".pin-go")) {
+        instIdNavigate(instId);
+        return;
+      }
+    });
+
+    refreshBtn.addEventListener("click", refresh);
+    refresh();
+    setInterval(refresh, REFRESH_MS);
+  }
 
   if (document.body) {
-    publicInstruments()
+    instrumentsPlus()
       .then((data) => {
         for (const instInfo of data) {
-          const {instId} = instInfo;
-          instInfo.webTextContent = instId.split('-')[0] + 'USDT 永续';
+          const { instId } = instInfo;
+          instInfo.webTextContent = instId.split("-")[0] + "USDT 永续";
         }
         instruments = data;
-        
+
         console.log("instruments", instruments);
       })
       .catch((err) => {
@@ -802,7 +866,7 @@ style.textContent =
       });
 
     createPanel();
-      createPinPanel();
+    createPinPanel();
 
     setTimeout(() => {
       createPosPanel();

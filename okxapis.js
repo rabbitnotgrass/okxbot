@@ -36,49 +36,53 @@ async function instruments() {
   let arr = await OkxClient.get(`/public/instruments?instType=SWAP`);
   return arr;
 }
-// const TAKER_FEE = 0.0005; 
-// function decimals(numStr) {
-//   const s = String(numStr);
-//   const i = s.indexOf(".");
-//   return i < 0 ? 0 : s.length - i - 1;
-// }
-// async function instrumentsPlus() {
-//   const [arr, tickersArr] = await Promise.all([
-//     OkxClient.get(`/public/instruments?instType=SWAP`),
-//     tickers(),
-//   ]);
+const TAKER_FEE = 0.0005;
+function decimals(numStr) {
+  const s = String(numStr);
+  const i = s.indexOf(".");
+  return i < 0 ? 0 : s.length - i - 1;
+}
 
-//   const lastMap = new Map(
-//     tickersArr.map((t) => [t.instId, parseFloat(t.last)]),
-//   );
+function valueToSz(inst, valueUsdt, price) {
+  const ctSize = inst.ctVal * parseFloatinst.ctMult;
 
-//   return arr
-//     .filter(
-//       (e) =>
-//         e.ctType === "linear" && e.settleCcy === "USDT" && e.state === "live",
-//     )
-//     .map((e) => {
-//       const price = lastMap.get(e.instId) || 0;
-//       const ctSize = parseFloat(e.ctVal) * (parseFloat(e.ctMult) || 1); // 每张对应多少币
-//       const minSz = parseFloat(e.minSz);
-//       return {
-//         ...e,
-//         price, // 最新成交价
-//         ctSize, // 每张币数量
-//         minValue: minSz * ctSize * price, // 最小下单量价值(USDT)
-//       };
-//     });
-// }
+  let sz = (valueUsdt * inst.lever) / (ctSize * price);
+  sz = Math.floor(sz / inst.lotSz + 1e-9) * inst.lotSz; // 1e-9 防止浮点误差少算一格
+  if (sz < inst.minSz) return null;
 
-// // 指定 USDT 价值 -> 下单张数（向下取整到 lotSz，不足 minSz 返回 null）
-// function valueToSz(inst, valueUsdt, price = inst.price) {
-//   const lotSz = parseFloat(inst.lotSz);
-//   const minSz = parseFloat(inst.minSz);
-//   let sz = valueUsdt / (inst.ctSize * price);
-//   sz = Math.floor(sz / lotSz + 1e-9) * lotSz;
-//   if (sz < minSz) return null;
-//   return sz.toFixed(decimals(inst.lotSz));
-// }
+  return sz.toFixed(decimals(inst.lotSz)); // OKX 的 sz 要传字符串，且精度别超过 lotSz
+}
+
+async function instrumentsPlus() {
+  const [arr, tickersArr] = await Promise.all([
+    OkxClient.get(`/public/instruments?instType=SWAP`),
+    tickers(),
+  ]);
+
+  const lastMap = new Map(
+    tickersArr.map((t) => [t.instId, parseFloat(t.last)]),
+  );
+
+  return arr
+    .filter(
+      (e) =>
+        e.ctType === "linear" && e.settleCcy === "USDT" && e.state === "live",
+    )
+    .map((e) => {
+      const price = lastMap.get(e.instId) || 0;
+      const minSzVal = (e.minSz * e.ctVal * ctMult * price) / e.lever;
+      const dp = decimals(e.tickSz);
+      return {
+        ...e,
+        price, // 最新成交价
+        dp,
+        minValue: minSzVal, // 最小下单量价值(USDT)
+        close20: (price * 0.2) / inst.lever, // 20% 收盘价
+        close50: (price * 0.5) / inst.lever, // 50% 收盘价
+        close100: (price * 1) / inst.lever, // 100% 收盘价
+      };
+    });
+}
 
 // 获取标记价格
 async function markPrice(instId) {
@@ -405,5 +409,7 @@ module.exports = {
   userRuleAdd,
   amendAlgos,
   accountLeverageInfo,
-  positionTiers
+  positionTiers,
+  instrumentsPlus,
+  valueToSz
 };
