@@ -22,7 +22,7 @@ async function main() {
     positionsData.map((p) => `${p.instId.replaceAll("-", "")}sl`),
   );
 
-  const cancelList = pendingOrders
+  const cancelList = pengdingAlgo
     .filter((order) => {
       const id = order.algoClOrdId || "";
 
