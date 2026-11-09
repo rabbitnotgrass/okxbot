@@ -13,7 +13,7 @@ setInterval(async () => {
         
         if(orderAlgo.length == 0) {
             const slSide =  position.pos == -1 ? "buy" : "sell";
-            const tpTriggerPx = ((position.liqPx + position.avgPx) / 2).toFixed(instrument.dp);
+            const tpTriggerPx = ((parseFloat(position.liqPx) + parseFloat(position.avgPx)) / 2).toFixed(instrument.dp);
             const info = {
     "instId":position.instId,
     "tdMode":"isolated",

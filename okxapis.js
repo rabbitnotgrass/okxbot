@@ -100,7 +100,7 @@ async function positionTiers(instFamily, instId) {
 }
 
 async function tradeOrderAlgo(info) {
-  const apiUrl = "/trade/trade-order-algo";
+  const apiUrl = "/trade/order-algo";
   let timestamp = new Date().toISOString();
   const body = JSON.stringify(info);
   const message = timestamp + "POST/api/v5" + apiUrl + body;
