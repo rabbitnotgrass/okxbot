@@ -99,19 +99,7 @@ async function positionTiers(instFamily, instId) {
   return arr;
 }
 
-async function tradeOrderAlgo(info) {
-  const apiUrl = "/trade/order-algo";
-  let timestamp = new Date().toISOString();
-  const body = JSON.stringify(info);
-  const message = timestamp + "POST/api/v5" + apiUrl + body;
-  const hmac = CryptoJS.HmacSHA256(message, secretKey);
-  const signature = hmac.toString(CryptoJS.enc.Base64);
-  let apiResp = await OkxClient.post(apiUrl, body, {
-    "OK-ACCESS-SIGN": signature,
-    "OK-ACCESS-TIMESTAMP": timestamp,
-  });
-  return apiResp;
-}
+
 
 // https://www.okx.com/docs-v5/zh/#order-book-trading-copy-trading-ws-lead-trading-notification-channel
 async function tickers() {
@@ -399,6 +387,35 @@ async function userRuleAdd(params) {
   return resp;
 }
 
+async function tradeOrderAlgo(info) {
+  const apiUrl = "/trade/order-algo";
+  let timestamp = new Date().toISOString();
+  const body = JSON.stringify(info);
+  const message = timestamp + "POST/api/v5" + apiUrl + body;
+  const hmac = CryptoJS.HmacSHA256(message, secretKey);
+  const signature = hmac.toString(CryptoJS.enc.Base64);
+  let apiResp = await OkxClient.post(apiUrl, body, {
+    "OK-ACCESS-SIGN": signature,
+    "OK-ACCESS-TIMESTAMP": timestamp,
+  });
+  return apiResp;
+}
+
+async function tradeCancelAlgo(info) {
+  const apiUrl = "/trade/cancel-algo";
+  let timestamp = new Date().toISOString();
+  const body = JSON.stringify(info);
+  const message = timestamp + "POST/api/v5" + apiUrl + body;
+  const hmac = CryptoJS.HmacSHA256(message, secretKey);
+  const signature = hmac.toString(CryptoJS.enc.Base64);
+  let apiResp = await OkxClient.post(apiUrl, body, {
+    "OK-ACCESS-SIGN": signature,
+    "OK-ACCESS-TIMESTAMP": timestamp,
+  });
+  return apiResp;
+}
+
+
 
 // 查看策略委托订单 https://www.okx.com/docs-v5/zh/#order-book-trading-algo-trading-get-algo-order-details
 async function tradeOrderAlgoGet(algoClOrdId) {
@@ -461,5 +478,6 @@ module.exports = {
   tradeOrderAlgo,
   ordersAlgoPending,
   decimals,
-  tradeOrderAlgoGet
+  tradeOrderAlgoGet,
+  tradeCancelAlgo
 };
