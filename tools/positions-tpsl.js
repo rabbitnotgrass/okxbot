@@ -5,7 +5,7 @@ const { positions, instrumentsPlus, tradeOrderAlgoGet, tradeOrderAlgo } = requir
 setInterval(async () => {
     const instruments = await instrumentsPlus();
     const positionsData = await positions();
-    for (const position of positionsData.data) {
+    for (const position of positionsData) {
       const algoClOrdId = `${position.instId.replaceAll("-","")}sl`;
       
       const orderAlgo = await tradeOrderAlgoGet(algoClOrdId);
