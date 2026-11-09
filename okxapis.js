@@ -78,6 +78,7 @@ async function instrumentsPlus() {
         price, // 最新成交价
         dp,
         minValue: minSzVal, // 最小下单量价值(USDT)
+        clOrdIdPrefix: `${e.instId.replaceAll("-", "")}`,
       };
     });
 }
@@ -190,6 +191,7 @@ async function order(order) {
   // ]
   return info;
 }
+
 
 // 市价仓位全平
 async function closePosition(instId) {

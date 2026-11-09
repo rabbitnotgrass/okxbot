@@ -9,6 +9,7 @@ console.log("port: ", process.env.PORT);
 
 const {
   instruments,
+  instrumentsPlus,
   tickers,
   order,
   batchOrders,
@@ -217,7 +218,7 @@ function createSocket({ name, url, onOpen, onMessage }) {
 }
 
 async function main() {
-  coinBaseArr = await instruments();
+  coinBaseArr = await instrumentsPlus();
   const coinTickers = await tickers();
   const tickerMap = new Map(coinTickers.map((t) => [t.instId, t]));
 
@@ -385,6 +386,17 @@ async function main() {
         //     },
         //   ],
         // });
+        const clOrdId = `pin${coinObj.clOrdIdPrefix}${pinSide}`;
+        const info = {
+          instId,
+          side: pinSide,
+          px: instInfo.tickSz,
+          sz: instInfo.minSz,
+          ordType: "limit",
+          tdMode: "optimal_limit_ioc",
+          clOrdId,
+        };
+        order(info);
       }
     },
   });
