@@ -88,6 +88,15 @@
     return jsonResp.data;
   };
 
+  const candles = async function candles(instId = "ETH-USDT-SWAP", bar = "1m", limit = 300) {
+    let resp = await fetch(
+      `${okxApiUrlBase}/market/candles?instId=${instId}&bar=${bar}&limit=${limit}&after=1794242400000`,
+    );
+    let jsonResp = await resp.json();
+    console.log("candles", jsonResp);
+    return jsonResp.data;
+  };
+
   function decimals(numStr) {
     const s = String(numStr);
     const i = s.indexOf(".");
@@ -291,6 +300,7 @@
     positionTiers,
     instrumentsPlus,
     marketTickers,
+    candles
   };
 
   // ======================================================================

@@ -3,7 +3,7 @@ const OkxClient = require("./OkxClient");
 const secretKey = process.env.SECRETKEY;
 
 async function historyCandles(item, bar, limit, before, after) {
-  let instId = `${item}-USDT-SWAP`;
+  let instId = `${item}`;
   let beforeParam = before ? `&before=${before}` : "";
   let afterParam = after ? `&after=${after}` : "";
   let arr = await OkxClient.get(

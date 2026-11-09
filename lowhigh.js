@@ -3,19 +3,19 @@ require("dotenv").config();
 const { Redis } = require("@upstash/redis");
 const redis = Redis.fromEnv();
 
-const { instruments, tickers, candles } = require("./okxapis");
+const { instruments, tickers, candles, historyCandles } = require("./okxapis");
 
 // ------------------------- 固定参数 -------------------------
 const BAR = "1m";
 const LIMIT = 300;
-const WINDOWS = [30, 60, 120, 300]; // 依次比较最近 N 根（包含最新一根）
+const WINDOWS = [30, 60, 120, 300, 312, 328, 376, 472, 568, 760]; // 依次比较最近 N 根（包含最新一根）
 const REDIS_KEY = "okx:lowhigh";
 console.log(`bar=${BAR} limit=${LIMIT} windows=${WINDOWS.join(",")}`);
 
 // ------------------------- 限速 / 并发配置 -------------------------
-const RATE_MAX = 37; // 每个窗口最多请求数（官方 40，留余量）
+const RATE_MAX = 20; // 每个窗口最多请求数（官方 40，留余量）
 const RATE_WINDOW_MS = 2000; // 窗口长度
-const CONCURRENCY = 18; // 同时进行的请求数
+const CONCURRENCY = 9; // 同时进行的请求数
 const MAX_RETRY = 3; // 单个请求失败最多重试次数
 
 let coinBaseArr = []; // 合约列表
@@ -50,7 +50,9 @@ async function fetchCandles(instId) {
     await acquire();
     try {
       const data = await candles(instId, BAR, LIMIT);
-      if (Array.isArray(data) && data.length) return data;
+      const historyData = await candles(instId, "15m", LIMIT,null,data[data.length -1][0]);
+      
+      if (Array.isArray(data) && data.length) return [...data,...historyData];
       throw new Error("empty or invalid response");
     } catch (err) {
       if (attempt === MAX_RETRY) {
@@ -210,6 +212,7 @@ async function main() {
   const t0 = Date.now();
   let done = 0;
   const results = await mapPool(coinBaseArr, CONCURRENCY, async (coin) => {
+    
     const data = await fetchCandles(coin.instId);
     done++;
     if (done % 50 === 0 || done === coinBaseArr.length) {
@@ -261,4 +264,11 @@ async function main() {
   console.log(`已写入 ${REDIS_KEY}，共 ${lowHighArr.length} 条`);
 }
 
-main();
+
+// 避免 setInterval 导致任务重叠
+async function loop() {
+  await main();
+  setTimeout(loop, 1000 * 60);
+}
+
+loop();
