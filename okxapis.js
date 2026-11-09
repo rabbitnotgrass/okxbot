@@ -44,7 +44,7 @@ function decimals(numStr) {
 }
 
 function valueToSz(inst, valueUsdt, price) {
-  const ctSize = inst.ctVal * parseFloatinst.ctMult;
+  const ctSize = inst.ctVal * parseFloat(inst.ctMult);
 
   let sz = (valueUsdt * inst.lever) / (ctSize * price);
   sz = Math.floor(sz / inst.lotSz + 1e-9) * inst.lotSz; // 1e-9 防止浮点误差少算一格
@@ -70,16 +70,14 @@ async function instrumentsPlus() {
     )
     .map((e) => {
       const price = lastMap.get(e.instId) || 0;
-      const minSzVal = (e.minSz * e.ctVal * ctMult * price) / e.lever;
+      const ctMult = e.ctMult ? parseFloat(e.ctMult) : 1;
+      const minSzVal = (e.minSz * e.ctVal * ctMult * price);
       const dp = decimals(e.tickSz);
       return {
         ...e,
         price, // 最新成交价
         dp,
         minValue: minSzVal, // 最小下单量价值(USDT)
-        close20: (price * 0.2) / inst.lever, // 20% 收盘价
-        close50: (price * 0.5) / inst.lever, // 50% 收盘价
-        close100: (price * 1) / inst.lever, // 100% 收盘价
       };
     });
 }
@@ -99,6 +97,20 @@ async function positionTiers(instFamily, instId) {
     `/public/position-tiers?instFamily=${instFamily}&instId=${instId}&instType=SWAP&tdMode=isolated`,
   );
   return arr;
+}
+
+async function tradeOrderAlgo(info) {
+  const apiUrl = "/trade/trade-order-algo";
+  let timestamp = new Date().toISOString();
+  const body = JSON.stringify(info);
+  const message = timestamp + "POST/api/v5" + apiUrl + body;
+  const hmac = CryptoJS.HmacSHA256(message, secretKey);
+  const signature = hmac.toString(CryptoJS.enc.Base64);
+  let apiResp = await OkxClient.post(apiUrl, body, {
+    "OK-ACCESS-SIGN": signature,
+    "OK-ACCESS-TIMESTAMP": timestamp,
+  });
+  return apiResp;
 }
 
 // https://www.okx.com/docs-v5/zh/#order-book-trading-copy-trading-ws-lead-trading-notification-channel
@@ -273,7 +285,7 @@ async function cancelBatchOrders(clOrdIdArr) {
   return apiResp;
 }
 
-// 查看持仓信息
+// 查看持仓信息 https://www.okx.com/docs-v5/zh/#trading-account-rest-api-get-positions
 async function positions(instId) {
   let instIdParams = instId ? `?instId=${instId}` : "";
   const apiUrl = `/account/positions${instIdParams}`;
@@ -287,6 +299,8 @@ async function positions(instId) {
   });
   return data;
 }
+
+
 
 // 查看所有未成交订单
 async function ordersPending(after, sprdId) {
@@ -385,6 +399,22 @@ async function userRuleAdd(params) {
   return resp;
 }
 
+// 查看策略委托订单 https://www.okx.com/docs-v5/zh/#trading-account-rest-api-get-algo-order-list
+async function ordersAlgoPending(ordType, instId) {
+  let ordTypeParam = ordType ? `&ordType=${ordType}` : "";
+  let instIdParam = instId ? `&instId=${instId}` : "";
+  const apiUrl = `/trade/orders-algo-pending?instType=SWAP${ordTypeParam}${instIdParam}`;
+  let timestamp = new Date().toISOString();
+  const message = `${timestamp}GET/api/v5${apiUrl}`;
+  const hmac = CryptoJS.HmacSHA256(message, secretKey);
+  const signature = hmac.toString(CryptoJS.enc.Base64);
+  let data = await OkxClient.get(apiUrl, {
+    "OK-ACCESS-SIGN": signature,
+    "OK-ACCESS-TIMESTAMP": timestamp,
+  });
+  return data;
+}
+
 module.exports = {
   candles,
   historyCandles,
@@ -411,5 +441,8 @@ module.exports = {
   accountLeverageInfo,
   positionTiers,
   instrumentsPlus,
-  valueToSz
+  valueToSz,
+  tradeOrderAlgo,
+  ordersAlgoPending,
+  decimals
 };
