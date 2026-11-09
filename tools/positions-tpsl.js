@@ -19,7 +19,7 @@ setInterval(async () => {
     console.log(orderAlgo);
 
     if (orderAlgo.length == 0 || orderAlgo[0].state == "canceled") {
-      const slSide = position.pos == -1 ? "buy" : "sell";
+      const slSide = position.pos < 0 ? "buy" : "sell";
       const tpTriggerPx = (
         (parseFloat(position.liqPx) + parseFloat(position.avgPx)) /
         2
