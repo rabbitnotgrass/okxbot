@@ -71,7 +71,7 @@ async function instrumentsPlus() {
     .map((e) => {
       const price = lastMap.get(e.instId) || 0;
       const ctMult = e.ctMult ? parseFloat(e.ctMult) : 1;
-      const minSzVal = (e.minSz * e.ctVal * ctMult * price);
+      const minSzVal = (e.minSz * e.ctVal * ctMult * price)/e.lever;
       const dp = decimals(e.tickSz);
       return {
         ...e,
