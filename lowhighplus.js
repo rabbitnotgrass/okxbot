@@ -263,7 +263,7 @@ async function initializeHistory() {
 
   const result = await instruments();
 
-  const list = normalizeList(result);
+  const list = normalizeList(result).slice(0, 10);
 
   instIds = [
     ...new Set(
