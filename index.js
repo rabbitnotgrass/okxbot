@@ -26,6 +26,7 @@ const privateWsUrl = "wss://ws.okx.com/ws/v5/private";
 const businessWsUrl = "wss://ws.okx.com/ws/v5/business";
 const amount = 0.5; // 下单价值
 const HEARTBEAT_MS = 20000; // N，必须小于 30s
+const PIN_COOLDOWN_SECONDS = 300; // 5分钟
 
 // 小数位数，如 "0.01" -> 2, "1" -> 0
 function decimalsOf(str) {
@@ -217,6 +218,62 @@ function createSocket({ name, url, onOpen, onMessage }) {
   return api;
 }
 
+// 插针交易：单合约 5 分钟冷却
+async function executePinOrder(
+  coinObj,
+  instId,
+  pinSide,
+  cha,
+  threshold,
+  candleTime,
+) {
+  const cooldownKey = `okx:pin:cooldown:${instId.replaceAll("-", "")}`;
+
+  // Redis 原子锁：只有第一次触发能获得锁
+  const lock = await redis.set(cooldownKey, Date.now().toString(), {
+    nx: true,
+    ex: PIN_COOLDOWN_SECONDS,
+  });
+
+  // 已经触发过，5分钟内不再交易
+  if (lock !== "OK") {
+    console.log(`插针冷却中，跳过 ${instId}，剩余冷却由 Redis 控制`);
+    return;
+  }
+
+  // 记录插针时间
+  await redis.zadd("okx:pin", {
+    score: Date.now(),
+    member: instId,
+  });
+
+  const clOrdId = `pin${coinObj.clOrdIdPrefix}${pinSide}`;
+
+  const info = {
+    instId,
+    side: pinSide,
+    px: coinObj.tickSz,
+    sz: coinObj.minSz,
+    ordType: "optimal_limit_ioc",
+    tdMode: "isolated",
+    clOrdId,
+  };
+
+  console.log("插针触发下单:", {
+    ...info,
+    cha,
+    threshold,
+    candleTime,
+  });
+
+  try {
+    const res = await order(info);
+    console.log("插针下单结果:", res);
+  } catch (error) {
+    console.error("插针下单异常:", instId, error);
+  }
+}
+
 async function main() {
   coinBaseArr = await instrumentsPlus();
   const coinTickers = await tickers();
@@ -356,44 +413,32 @@ async function main() {
 
       const pinSide = getPinSide(open, high, low, close);
       const confirmed = data.data[0][8];
+
       if (cha > coinObj.close20 && confirmed == 1) {
+        // 没有明确插针方向，不下单
+        if (!pinSide) return;
+
         console.log(
           "监控到插针",
           instId,
           cha,
           coinObj.close20,
           data.data[0][0],
-          data.data[0][8],
-          pinSide
+          confirmed,
+          pinSide,
         );
-        redis.zadd("okx:pin", { score: Date.now(), member: instId });
-        // 这里进行快速下单
-        // privateSocket.send({
-        //   id: Date.now().toString(),
-        //   op: "order",
-        //   args: [
-        //     {
-        //       side: pinSide,
-        //       instId,
-        //       tdMode: "isolated",
-        //       ordType: "market",
-        //       sz: coinObj.minSz,
-        //     },
-        //   ],
-        // });
-        const clOrdId = `pin${coinObj.clOrdIdPrefix}${pinSide}`;
-        const info = {
+
+        // 执行交易（包含 Redis 5 分钟冷却锁）
+        executePinOrder(
+          coinObj,
           instId,
-          side: pinSide,
-          px: coinObj.tickSz,
-          sz: coinObj.minSz,
-          ordType: "optimal_limit_ioc",
-          tdMode: "isolated",
-          clOrdId,
-        };
-        order(info).then((res) => {
-          console.log('下单结果', res);
-        })
+          pinSide,
+          cha,
+          coinObj.close20,
+          data.data[0][0],
+        ).catch((err) => {
+          console.error("插针处理异常:", instId, err);
+        });
       }
     },
   });
