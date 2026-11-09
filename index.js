@@ -390,8 +390,8 @@ async function main() {
         const info = {
           instId,
           side: pinSide,
-          px: instInfo.tickSz,
-          sz: instInfo.minSz,
+          px: coinObj.tickSz,
+          sz: coinObj.minSz,
           ordType: "limit",
           tdMode: "optimal_limit_ioc",
           clOrdId,
