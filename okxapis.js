@@ -78,6 +78,7 @@ async function instrumentsPlus() {
         price, // 最新成交价
         dp,
         minValue: minSzVal, // 最小下单量价值(USDT)
+        minSzVal: minSzVal,
         clOrdIdPrefix: `${e.instId.replaceAll("-", "")}`,
       };
     });

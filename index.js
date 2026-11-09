@@ -232,12 +232,6 @@ async function main() {
     coinBase.basePrice = px;
     coinBase.askPx = ticker.askPx || ticker.last;
     coinBase.bidPx = ticker.bidPx || ticker.last;
-    coinBase.minSzVal = calcMinSzVal(coinBase);
-    console.log(instId, coinBase.minSzVal);
-    coinBase.close10 = calculateRiskPrice(coinBase, "long", 0.1);
-    coinBase.close20 = calculateRiskPrice(coinBase, "long", 0.2);
-    coinBase.close30 = calculateRiskPrice(coinBase, "long", 0.3);
-    coinBase.close50 = calculateRiskPrice(coinBase, "long", 0.5);
   }
   for (const coinBase of coinBaseArr) {
     if (!coinBase.basePrice) continue;
