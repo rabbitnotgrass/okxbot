@@ -413,6 +413,7 @@ async function main() {
       const coinObj = coinBaseArr.find((e) => e.instId == instId);
       if (!coinObj || !coinObj.close20) return; // 阈值没算出来就不下单
 
+      console.log(open, high, low, close, cha, coinObj.close20)
       const pinSide = getPinSide(open, high, low, close);
       const confirmed = data.data[0][8];
 
