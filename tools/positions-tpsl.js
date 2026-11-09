@@ -17,7 +17,7 @@ async function main() {
     instrumentsPlus(),
     ordersAlgoPending(),
   ]);
-console.log(pengdingAlgo);
+
   const activeIds = new Set(
     positionsData.map((p) => `${p.instId.replaceAll("-", "")}sl`),
   );
