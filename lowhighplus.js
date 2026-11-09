@@ -1,4 +1,3 @@
-
 require("dotenv").config();
 
 const WebSocket = require("ws");
@@ -65,7 +64,6 @@ let repairing = false;
 
 // 是否主动关闭
 let manuallyClosed = false;
-
 
 // ==================== 基础工具 ====================
 
@@ -135,16 +133,15 @@ function normalizeCandles(result) {
 
   return rows
     .map(normalizeCandle)
-    .filter(Boolean)
+    .filter((candle) => candle && candle.confirm === "1")
     .sort((a, b) => a.ts - b.ts);
 }
-
 
 // ==================== K线数据操作 ====================
 
 // 插入或更新一根K线
 function updateCandle(instId, bar, candle) {
-  if (!candle || !Number.isFinite(candle.ts)) {
+  if (!candle || !Number.isFinite(candle.ts) || candle.confirm !== "1") {
     return;
   }
 
@@ -198,7 +195,6 @@ function getLatestCandle(instId, bar) {
   return data.length ? data[data.length - 1] : null;
 }
 
-
 // ==================== REST接口 ====================
 
 // 统一在这里调用你的 candles 封装。
@@ -213,22 +209,13 @@ async function fetchCandles(instId, bar, limit) {
 async function initializeInstrument(instId) {
   for (const bar of CONFIG.bars) {
     try {
-      const data = await fetchCandles(
-        instId,
-        bar,
-        CONFIG.historyLimit,
-      );
+      const data = await fetchCandles(instId, bar, CONFIG.historyLimit);
 
       updateCandles(instId, bar, data);
 
-      console.log(
-        `[INIT] ${instId} ${bar}: ${data.length} candles`,
-      );
+      console.log(`[INIT] ${instId} ${bar}: ${data.length} candles`);
     } catch (err) {
-      console.error(
-        `[INIT ERROR] ${instId} ${bar}:`,
-        err.message || err,
-      );
+      console.error(`[INIT ERROR] ${instId} ${bar}:`, err.message || err);
     }
   }
 }
@@ -265,35 +252,22 @@ async function initializeHistory() {
 
   const list = normalizeList(result).slice(0, 10);
 
-  instIds = [
-    ...new Set(
-      list
-        .map((item) => item.instId)
-        .filter(Boolean),
-    ),
-  ];
+  instIds = [...new Set(list.map((item) => item.instId).filter(Boolean))];
 
   if (!instIds.length) {
-    throw new Error(
-      "没有获取到交易品种，请检查 instruments() 返回的数据结构",
-    );
+    throw new Error("没有获取到交易品种，请检查 instruments() 返回的数据结构");
   }
 
   console.log(`共获取到 ${instIds.length} 个交易品种`);
 
   console.log("开始初始化历史K线...");
 
-  await runLimited(
-    instIds,
-    CONFIG.restConcurrency,
-    initializeInstrument,
-  );
+  await runLimited(instIds, CONFIG.restConcurrency, initializeInstrument);
 
   console.log("历史K线初始化完成");
 
   printStoreStats();
 }
-
 
 // ==================== WebSocket订阅 ====================
 
@@ -318,19 +292,12 @@ async function subscribeAll(socket) {
 
   console.log(`准备订阅 ${args.length} 个K线频道`);
 
-  for (
-    let i = 0;
-    i < args.length;
-    i += CONFIG.subscribeBatchSize
-  ) {
+  for (let i = 0; i < args.length; i += CONFIG.subscribeBatchSize) {
     if (socket !== ws || socket.readyState !== WebSocket.OPEN) {
       return;
     }
 
-    const batch = args.slice(
-      i,
-      i + CONFIG.subscribeBatchSize,
-    );
+    const batch = args.slice(i, i + CONFIG.subscribeBatchSize);
 
     socket.send(
       JSON.stringify({
@@ -339,15 +306,12 @@ async function subscribeAll(socket) {
       }),
     );
 
-    console.log(
-      `[WS SUBSCRIBE] ${i + batch.length}/${args.length}`,
-    );
+    console.log(`[WS SUBSCRIBE] ${i + batch.length}/${args.length}`);
 
     // 稍微错开订阅请求
     await sleep(100);
   }
 }
-
 
 // ==================== WebSocket心跳 ====================
 
@@ -378,10 +342,8 @@ function resetHeartbeat(socket) {
         socket.terminate();
       }
     }, CONFIG.heartbeatTimeout);
-
   }, CONFIG.heartbeatInterval);
 }
-
 
 // ==================== WebSocket数据处理 ====================
 
@@ -427,7 +389,7 @@ function handleWsMessage(rawData) {
 
   const data = message.data
     .map(normalizeCandle)
-    .filter(Boolean);
+    .filter((candle) => candle && candle.confirm === "1");
 
   if (!data.length) {
     return;
@@ -441,10 +403,8 @@ function handleWsMessage(rawData) {
     `[WS KLINE] ${instId} ${bar}`,
     new Date(latest.ts).toISOString(),
     `close=${latest.close}`,
-    `confirm=${latest.confirm}`,
   );
 }
-
 
 // ==================== WebSocket连接 ====================
 
@@ -509,14 +469,11 @@ function connectWebSocket() {
 
     if (socket !== ws) return;
 
-    console.log(
-      `[WS] 连接关闭 code=${code}, reason=${reason.toString()}`,
-    );
+    console.log(`[WS] 连接关闭 code=${code}, reason=${reason.toString()}`);
 
     scheduleReconnect();
   });
 }
-
 
 // ==================== WebSocket重连 ====================
 
@@ -527,10 +484,7 @@ function scheduleReconnect() {
     clearTimeout(reconnectTimer);
   }
 
-  const delay = Math.min(
-    1000 * Math.pow(2, reconnectRetry),
-    30000,
-  );
+  const delay = Math.min(1000 * Math.pow(2, reconnectRetry), 30000);
 
   reconnectRetry++;
 
@@ -542,30 +496,20 @@ function scheduleReconnect() {
   }, delay);
 }
 
-
 // ==================== REST数据修复 ====================
 
 async function repairInstrument(instId) {
   for (const bar of CONFIG.bars) {
     try {
-      const data = await fetchCandles(
-        instId,
-        bar,
-        CONFIG.repairLimit,
-      );
+      const data = await fetchCandles(instId, bar, CONFIG.repairLimit);
 
       if (data.length) {
         updateCandles(instId, bar, data);
 
-        console.log(
-          `[REPAIR] ${instId} ${bar}: ${data.length} candles`,
-        );
+        console.log(`[REPAIR] ${instId} ${bar}: ${data.length} candles`);
       }
     } catch (err) {
-      console.error(
-        `[REPAIR ERROR] ${instId} ${bar}:`,
-        err.message || err,
-      );
+      console.error(`[REPAIR ERROR] ${instId} ${bar}:`, err.message || err);
     }
   }
 }
@@ -584,11 +528,7 @@ async function repairHistory() {
   console.log("[REPAIR] 开始修复K线数据");
 
   try {
-    await runLimited(
-      instIds,
-      CONFIG.restConcurrency,
-      repairInstrument,
-    );
+    await runLimited(instIds, CONFIG.restConcurrency, repairInstrument);
   } finally {
     repairing = false;
 
@@ -597,7 +537,6 @@ async function repairHistory() {
     printStoreStats();
   }
 }
-
 
 // ==================== 定时修复 ====================
 
@@ -617,7 +556,6 @@ function startRepairTimer() {
   );
 }
 
-
 // ==================== 数据统计 ====================
 
 function printStoreStats() {
@@ -631,16 +569,13 @@ function printStoreStats() {
 
       console.log(
         `${instId} ${bar}: ${data.length}根`,
-        latest
-          ? `最新时间=${new Date(latest.ts).toISOString()}`
-          : "暂无数据",
+        latest ? `最新时间=${new Date(latest.ts).toISOString()}` : "暂无数据",
       );
     }
   }
 
   console.log("=================================\n");
 }
-
 
 // ==================== 程序退出 ====================
 
@@ -664,7 +599,6 @@ function shutdown() {
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 
-
 // ==================== 对外使用的数据接口 ====================
 
 // 其他业务逻辑可以直接调用：
@@ -680,7 +614,6 @@ module.exports = {
   updateCandles,
 };
 
-
 // ==================== 启动程序 ====================
 
 async function main() {
@@ -693,7 +626,6 @@ async function main() {
 
     // 3. 启动定时修复
     startRepairTimer();
-
   } catch (err) {
     console.error("[FATAL]", err);
 
