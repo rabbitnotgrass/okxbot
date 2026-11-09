@@ -35,7 +35,9 @@ setInterval(async () => {
         slOrdPx: tpTriggerPx,
       };
       console.log(info);
-      tradeOrderAlgo(info);
+      tradeOrderAlgo(info).then((res) => {
+        console.log(res);
+      });
     }
   }
 }, 3000);
