@@ -92,7 +92,7 @@ async function markPrice(instId) {
 // https://www.okx.com/docs-v5/zh/#public-data-rest-api-get-position-tiers
 async function positionTiers(instFamily, instId) {
   let arr = await OkxClient.get(
-    `/public/position-tiers?instFamily=${instFamily}&instId=${instId}&instType=SWAP`,
+    `/public/position-tiers?instFamily=${instFamily}&instId=${instId}&instType=SWAP&tdMode=isolated`,
   );
   return arr;
 }
