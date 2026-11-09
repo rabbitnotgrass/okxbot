@@ -400,7 +400,7 @@ async function userRuleAdd(params) {
 }
 
 
-// 查看策略委托订单 
+// 查看策略委托订单 https://www.okx.com/docs-v5/zh/#order-book-trading-algo-trading-get-algo-order-details
 async function tradeOrderAlgoGet(algoClOrdId) {
   const apiUrl = `/trade/order-algo?algoClOrdId=${algoClOrdId}`;
   let timestamp = new Date().toISOString();
