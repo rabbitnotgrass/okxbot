@@ -50,7 +50,7 @@ async function fetchCandles(instId) {
     await acquire();
     try {
       const data = await candles(instId, BAR, LIMIT);
-      const historyData = await candles(instId, "15m", LIMIT,null,data[data.length -1][0]);
+      const historyData = await historyCandles(instId, "15m", LIMIT,null,data[data.length -1][0]);
       
       if (Array.isArray(data) && data.length) return [...data,...historyData];
       throw new Error("empty or invalid response");
