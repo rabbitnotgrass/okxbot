@@ -6,7 +6,7 @@ const {
   instrumentsPlus,
   accountLeverageInfo,
   setLeverage,
-  order
+  order,
 } = require("../okxapis");
 const HEARTBEAT_MS = 20000; // N，必须小于 30s
 const PIN_COOLDOWN_SECONDS = 300; // 5分钟
@@ -137,14 +137,14 @@ async function main() {
       );
       if (!coinObj || !lowhighItem) return;
 
-        const info = {
-          instId: lowhighItem.instId,
-          side: lowhighItem.side,
-          // px: coinObj.tickSz,
-          sz: coinObj.minSz,
-          ordType: "limit",
-          tdMode: "isolated",
-        };
+      const info = {
+        instId: lowhighItem.instId,
+        side: lowhighItem.side,
+        // px: coinObj.tickSz,
+        sz: coinObj.minSz,
+        ordType: "limit",
+        tdMode: "isolated",
+      };
       if (channel == "mark-price") {
         coinObj.markPx = data.data[0].markPx;
         if (
@@ -156,17 +156,17 @@ async function main() {
             Number(coinObj.markPx) -
             coinObj.close100 * 2
           ).toFixed(coinObj.dp);
-          redis.hset(
-            process.env.OKXLOWHIGH,
-            lowhighItem.instId,
-            JSON.stringify({
+          redis.hset(process.env.OKXLOWHIGH, {
+            [lowhighItem.instId]: JSON.stringify({
               side: lowhighItem.side,
               price: lowhighItem.price,
             }),
-          );
+          });
           // 下单处理
           info.clOrdId = `${coinObj.clOrdIdPrefix}low${lowhighItem.side}`;
-          info.px = (Number(coinObj.markPx) - coinObj.close20).toFixed(coinObj.dp);
+          info.px = (Number(coinObj.markPx) - coinObj.close20).toFixed(
+            coinObj.dp,
+          );
           order(info);
           console.log("buy low price", lowhighItem);
         } else if (
@@ -188,7 +188,9 @@ async function main() {
           );
           // 下单处理
           info.clOrdId = `${coinObj.clOrdIdPrefix}high${lowhighItem.side}`;
-          info.px = (Number(coinObj.markPx) + coinObj.close20).toFixed(coinObj.dp);
+          info.px = (Number(coinObj.markPx) + coinObj.close20).toFixed(
+            coinObj.dp,
+          );
           order(info);
           console.log("sell high price", lowhighItem);
         }
