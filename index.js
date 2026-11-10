@@ -246,6 +246,12 @@ async function executePinOrder(
     score: Date.now(),
     member: instId,
   });
+  const skipSet = await redis.smembers(process.env.OKXPINSKIP);
+
+  if (skipSet.includes(instId)) {
+    console.log(`插针合约 ${instId} 在 skip 列表中，跳过`);
+    return;
+  }
 
   const clOrdId = `pin${coinObj.clOrdIdPrefix}${pinSide}`;
 
