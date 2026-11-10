@@ -409,6 +409,16 @@
       #lh-panel .lh-both { background: rgba(255,180,0,0.16); color: #ffc53d; }
       #lh-panel .lh-none { color: #4b5063; }
       #lh-panel .lh-empty { padding: 24px 0; text-align: center; color: #6f7487; }
+      #pos-panel .pos-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+#pos-panel .pos-toolbar .lh-btn {
+  white-space: nowrap;
+}
     `;
     style.textContent =
       css +
@@ -604,9 +614,15 @@
     </div>
     <div class="lh-body">
       <div class="lh-bar">
-        <span class="lh-status">未加载</span>
-        <button class="lh-btn lh-refresh">刷新</button>
-      </div>
+  <span class="lh-status">未加载</span>
+
+  <div class="pos-toolbar">
+    <button class="lh-btn ghost pos-tool-btn" data-action="btn1">按钮1</button>
+    <button class="lh-btn ghost pos-tool-btn" data-action="btn2">按钮2</button>
+    <button class="lh-btn ghost pos-tool-btn" data-action="btn3">按钮3</button>
+    <button class="lh-btn lh-refresh">刷新</button>
+  </div>
+</div>
       <div class="lh-wrap">
         <table>
           <thead><tr>
@@ -625,6 +641,18 @@
     const countEl = $(".lh-count");
     const refreshBtn = $(".lh-refresh");
     const toggleEl = $(".lh-toggle");
+
+    const toolbar = $(".pos-toolbar");
+
+// 工具栏按钮事件，暂时空实现
+toolbar.addEventListener("click", (e) => {
+  const btn = e.target.closest(".pos-tool-btn");
+  if (!btn) return;
+
+  const action = btn.dataset.action;
+console.log('点击了按钮', action)
+  // TODO: 后续在这里实现不同按钮的功能
+});
     const posMap = new Map(); // "instId|posSide" -> 仓位数据
 
     function setStatus(text, type = "") {

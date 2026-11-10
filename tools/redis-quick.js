@@ -16,68 +16,97 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // ------------------------- Redis 命令 -------------------------
 
 const commands = {
+  async hadd(coin, side, price) {
+    const key = process.env.OKXLOWHIGH;
+    if (!key) {
+      return console.log("OKXLOWHIGH 环境变量未设置");
+    }
 
-// 添加 Set 集合（自动追加 -USDT-SWAP）
-async skip(...values) {
+    await redis.hset(key, {
+      [`${coin.toUpperCase()}-USDT-SWAP`]: JSON.stringify({ side, price }),
+    });
+  },
+
+  async hrem(coin) {
+    const key = process.env.OKXLOWHIGH;
+    if (!key) {
+      return console.log("OKXLOWHIGH 环境变量未设置");
+    }
+
+    await redis.hdel(key, `${coin.toUpperCase()}-USDT-SWAP`);
+  },
+
+  async hall() {
+    const key = process.env.OKXLOWHIGH;
+    if (!key) {
+      return console.log("OKXLOWHIGH 环境变量未设置");
+    }
+
+    const result = await redis.hgetall(key);
+
+    console.log(`Hash 集合所有元素: ${Object.keys(result).length}`);
+    console.log(result);
+  },
+
+  // 添加 Set 集合（自动追加 -USDT-SWAP）
+  async skip(...values) {
     const key = process.env.OKXPINSKIP;
-  if (!key || !values.length) {
-    return console.log("用法: sadd <key> <coin...>");
-  }
-
-  const instIds = values.map((coin) => {
-    coin = coin.toUpperCase();
-
-    // 已经有完整合约名称则不重复追加
-    if (coin.endsWith("-USDT-SWAP")) {
-      return coin;
+    if (!key || !values.length) {
+      return console.log("用法: sadd <key> <coin...>");
     }
 
-    return `${coin}-USDT-SWAP`;
-  });
+    const instIds = values.map((coin) => {
+      coin = coin.toUpperCase();
 
-  const result = await redis.sadd(key, ...instIds);
+      // 已经有完整合约名称则不重复追加
+      if (coin.endsWith("-USDT-SWAP")) {
+        return coin;
+      }
 
-  console.log(`添加完成: ${result} 个新元素`);
-  console.log(instIds);
-},
+      return `${coin}-USDT-SWAP`;
+    });
 
-// 从 Set 集合移除元素（自动追加 -USDT-SWAP）
-async rem(...values) {
-  const key = process.env.OKXPINSKIP;
-  if (!key || !values.length) {
-    return console.log("用法: rem <key> <coin...>");
-  }
+    const result = await redis.sadd(key, ...instIds);
 
-  const instIds = values.map((coin) => {
-    coin = coin.toUpperCase();
+    console.log(`添加完成: ${result} 个新元素`);
+    console.log(instIds);
+  },
 
-    // 已经有完整合约名称则不重复追加
-    if (coin.endsWith("-USDT-SWAP")) {
-      return coin;
+  // 从 Set 集合移除元素（自动追加 -USDT-SWAP）
+  async rem(...values) {
+    const key = process.env.OKXPINSKIP;
+    if (!key || !values.length) {
+      return console.log("用法: rem <key> <coin...>");
     }
 
-    return `${coin}-USDT-SWAP`;
-  });
+    const instIds = values.map((coin) => {
+      coin = coin.toUpperCase();
 
-  const result = await redis.srem(key, ...instIds);
+      // 已经有完整合约名称则不重复追加
+      if (coin.endsWith("-USDT-SWAP")) {
+        return coin;
+      }
 
-  console.log(`移除完成: ${result} 个元素`);
-  console.log(instIds);
-},
+      return `${coin}-USDT-SWAP`;
+    });
 
-// 查看 Set 集合所有元素
-async all(key = process.env.OKXPINSKIP) {
-  if (!key) {
-    return console.log("用法: all <key>");
-  }
+    const result = await redis.srem(key, ...instIds);
 
-  const result = await redis.smembers(key);
+    console.log(`移除完成: ${result} 个元素`);
+    console.log(instIds);
+  },
 
-  console.log(`Set 集合所有元素: ${result.length}`);
-  console.log(result);
-},
+  // 查看 Set 集合所有元素
+  async all(key = process.env.OKXPINSKIP) {
+    if (!key) {
+      return console.log("用法: all <key>");
+    }
 
+    const result = await redis.smembers(key);
 
+    console.log(`Set 集合所有元素: ${result.length}`);
+    console.log(result);
+  },
 
   // 查看帮助
   help() {
