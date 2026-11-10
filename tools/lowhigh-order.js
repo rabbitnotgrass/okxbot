@@ -1,11 +1,16 @@
 require("dotenv").config();
+const WebSocket = require("ws");
+const { Redis } = require("@upstash/redis");
 
 const {
-  instruments,
+  instrumentsPlus,
   accountLeverageInfo,
   setLeverage,
+  order
 } = require("../okxapis");
-const { Redis } = require("@upstash/redis");
+const HEARTBEAT_MS = 20000; // N，必须小于 30s
+const PIN_COOLDOWN_SECONDS = 300; // 5分钟
+const redis = Redis.fromEnv();
 
 function createSocket({ name, url, onOpen, onMessage }) {
   let sock = null;
@@ -88,24 +93,22 @@ function createSocket({ name, url, onOpen, onMessage }) {
 
 let publicSocket;
 const publicWsUrl = "wss://ws.okx.com/ws/v5/public";
-const redis = Redis.fromEnv();
-
 
 async function main() {
-    const lowhighObj = await redis.hgetall(process.env.OKXLOWHIGH);
+  const lowhighObj = await redis.hgetall(process.env.OKXLOWHIGH);
 
-const lowhighArr = Object.entries(lowhighObj || {}).map(([instId, value]) => {
-  const data = typeof value === "string" ? JSON.parse(value) : value;
+  const lowhighArr = Object.entries(lowhighObj || {}).map(([instId, value]) => {
+    const data = typeof value === "string" ? JSON.parse(value) : value;
 
-  return {
-    instId,
-    side: data.side,
-    price: Number(data.price),
-  };
-});
-console.log(lowhighArr);
-    // const instruments = await instruments();
-      publicSocket = createSocket({
+    return {
+      instId,
+      side: data.side,
+      price: Number(data.price),
+    };
+  });
+  console.log(lowhighArr);
+  const coinBaseArr = await instrumentsPlus();
+  publicSocket = createSocket({
     name: "public",
     url: publicWsUrl,
     onOpen(api) {
@@ -129,15 +132,65 @@ console.log(lowhighArr);
       const coinObj = coinBaseArr.find(
         (e) => e.instId == data.data[0].instId || e.instId == data.arg.instId,
       );
-      const lowhighItem = lowhighArr.find((e) => e.instId == data.data[0].instId || e.instId == data.arg.instId);
+      const lowhighItem = lowhighArr.find(
+        (e) => e.instId == data.data[0].instId || e.instId == data.arg.instId,
+      );
       if (!coinObj || !lowhighItem) return;
 
+        const info = {
+          instId: lowhighItem.instId,
+          side: lowhighItem.side,
+          // px: coinObj.tickSz,
+          sz: coinObj.minSz,
+          ordType: "limit",
+          tdMode: "isolated",
+        };
       if (channel == "mark-price") {
         coinObj.markPx = data.data[0].markPx;
-        if (lowhighItem.side == "buy" && Number(coinObj.markPx) <= lowhighItem.price) {
-          console.log("buy low price", coinObj);
-        } else if (lowhighItem.side == "sell" && Number(coinObj.markPx) >= lowhighItem.price) {
-          console.log("sell high price", coinObj);
+        if (
+          lowhighItem.side == "buy" &&
+          Number(coinObj.markPx) <= lowhighItem.price
+        ) {
+          console.log("buy low price", lowhighItem, coinObj.markPx);
+          lowhighItem.price = (
+            Number(coinObj.markPx) -
+            coinObj.close100 * 2
+          ).toFixed(coinObj.dp);
+          redis.hset(
+            process.env.OKXLOWHIGH,
+            lowhighItem.instId,
+            JSON.stringify({
+              side: lowhighItem.side,
+              price: lowhighItem.price,
+            }),
+          );
+          // 下单处理
+          info.clOrdId = `${coinObj.clOrdIdPrefix}low${lowhighItem.side}`;
+          info.px = (Number(coinObj.markPx) - coinObj.close20).toFixed(coinObj.dp);
+          order(info);
+          console.log("buy low price", lowhighItem);
+        } else if (
+          lowhighItem.side == "sell" &&
+          Number(coinObj.markPx) >= lowhighItem.price
+        ) {
+          console.log("sell high price", lowhighItem, coinObj.markPx);
+          lowhighItem.price = (
+            Number(coinObj.markPx) +
+            coinObj.close100 * 2
+          ).toFixed(coinObj.dp);
+          redis.hset(
+            process.env.OKXLOWHIGH,
+            lowhighItem.instId,
+            JSON.stringify({
+              side: lowhighItem.side,
+              price: lowhighItem.price,
+            }),
+          );
+          // 下单处理
+          info.clOrdId = `${coinObj.clOrdIdPrefix}high${lowhighItem.side}`;
+          info.px = (Number(coinObj.markPx) + coinObj.close20).toFixed(coinObj.dp);
+          order(info);
+          console.log("sell high price", lowhighItem);
         }
       } else if (channel == "tickers") {
         coinObj.askPx = data.data[0].askPx;
