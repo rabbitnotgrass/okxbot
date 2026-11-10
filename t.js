@@ -307,7 +307,7 @@
   //                          左下角面板：新高 / 新低
   // ======================================================================
   const LOWHIGH_KEY = "okx:lowhigh";
-  const WINDOW_KEYS = ["1m300", "1m120", "1m60", "1m30"]; // 优先级：从高到低
+  const WINDOW_KEYS = ["1m376","1m328","1m312", "1m300", "1m120", "1m60", "1m30"]; // 优先级：从高到低
 
   /**
    * 排序：1m300 → 1m120 → 1m60 → 1m30 依次比较，
@@ -491,7 +491,7 @@
             <thead>
               <tr>
                 <th>合约</th>
-                <th>1m300</th><th>1m120</th><th>1m60</th><th>1m30</th>
+                <th>1m376</th><th>1m328</th><th>1m312</th><th>1m300</th><th>1m120</th><th>1m60</th><th>1m30</th>
                 <th>操作</th>
               </tr>
             </thead>
@@ -528,6 +528,9 @@
           return `
             <tr data-inst="${escapeHtml(it.instId)}">
               <td class="lh-inst">${escapeHtml(base)}<small>-USDT</small></td>
+              <td>${tagHtml(it["1m376"])}</td>
+              <td>${tagHtml(it["1m328"])}</td>
+              <td>${tagHtml(it["1m312"])}</td>
               <td>${tagHtml(it["1m300"])}</td>
               <td>${tagHtml(it["1m120"])}</td>
               <td>${tagHtml(it["1m60"])}</td>
