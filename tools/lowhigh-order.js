@@ -108,6 +108,9 @@ async function main() {
   });
   console.log(lowhighArr);
   const coinBaseArr = await instrumentsPlus();
+  if(lowhighArr.length == 0) {
+    return;
+  }
   publicSocket = createSocket({
     name: "public",
     url: publicWsUrl,
