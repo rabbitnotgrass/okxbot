@@ -490,7 +490,7 @@ function checkExtreme(
 
 // 根据 K 线形态判断插针方向：逆着针的方向下单
 // 返回 "buy" | "sell" | null
-function getPinSide(open, high, low, close, minWickRatio = 0.6) {
+function getPinSide(open, high, low, close, minWickRatio = 0.5) {
   open = Number(open);
   high = Number(high);
   low = Number(low);
