@@ -1,0 +1,259 @@
+
+const WebSocket = require("ws");
+const sha256 = require("crypto-js/hmac-sha256");
+const Base64 = require("crypto-js/enc-base64");
+
+/**
+ * 通用 WebSocket 管理器
+ *
+ * @param {Object} options
+ * @param {string} options.name 连接名称
+ * @param {string} options.url WebSocket 地址
+ * @param {Function} options.onOpen 连接成功回调
+ * @param {Function} options.onMessage 消息回调
+ * @param {number} options.heartbeatMs 心跳间隔
+ * @param {number} options.maxReconnectMs 最大重连间隔
+ * @param {number} options.maxReconnectAttempts 最大重连次数，0 表示无限
+ */
+function createSocket({
+  name = "socket",
+  url,
+  onOpen = () => {},
+  onMessage = () => {},
+  heartbeatMs = 20000,
+  maxReconnectMs = 10000,
+  maxReconnectAttempts = 0,
+}) {
+  if (!url) throw new Error("WebSocket url is required");
+
+  let sock = null;
+  let pingTimer = null;
+  let pongTimer = null;
+  let reconnectTimer = null;
+
+  let retry = 0;
+  let closed = false;
+
+  const api = {
+    send(payload) {
+      if (!sock || sock.readyState !== WebSocket.OPEN) {
+        console.log(`${name} socket not open, drop message`);
+        return false;
+      }
+
+      sock.send(
+        typeof payload === "string"
+          ? payload
+          : JSON.stringify(payload)
+      );
+
+      return true;
+    },
+
+    close() {
+      closed = true;
+
+      clearTimers();
+
+      if (sock) {
+        const current = sock;
+        sock = null;
+        current.close();
+      }
+
+      console.log(`${name} socket manually closed`);
+    },
+
+    isOpen() {
+      return !!sock && sock.readyState === WebSocket.OPEN;
+    },
+
+    getState() {
+      if (!sock) return "CLOSED";
+
+      const states = [
+        "CONNECTING",
+        "OPEN",
+        "CLOSING",
+        "CLOSED",
+      ];
+
+      return states[sock.readyState] || "UNKNOWN";
+    },
+  };
+
+  function clearTimers() {
+    clearTimeout(pingTimer);
+    clearTimeout(pongTimer);
+    clearTimeout(reconnectTimer);
+
+    pingTimer = null;
+    pongTimer = null;
+    reconnectTimer = null;
+  }
+
+  function resetHeartbeat(socket) {
+    clearTimeout(pingTimer);
+    clearTimeout(pongTimer);
+
+    pingTimer = setTimeout(() => {
+      if (
+        closed ||
+        sock !== socket ||
+        socket.readyState !== WebSocket.OPEN
+      ) {
+        return;
+      }
+
+      try {
+        socket.send("ping");
+      } catch (err) {
+        console.error(`${name} ping error`, err);
+        socket.terminate();
+        return;
+      }
+
+      pongTimer = setTimeout(() => {
+        if (sock !== socket) return;
+
+        console.log(`${name} socket pong timeout, reconnecting...`);
+
+        socket.terminate();
+      }, heartbeatMs);
+
+    }, heartbeatMs);
+  }
+
+  function connect() {
+    if (closed) return;
+
+    let socket;
+
+    try {
+      socket = new WebSocket(url);
+    } catch (err) {
+      console.error(`${name} socket create error`, err);
+      scheduleReconnect();
+      return;
+    }
+
+    sock = socket;
+
+    socket.onopen = async () => {
+      if (sock !== socket || closed) return;
+
+      console.log(`${name} socket is connected.`);
+
+      retry = 0;
+
+      resetHeartbeat(socket);
+
+      try {
+        await onOpen(api);
+      } catch (err) {
+        console.error(`${name} socket onOpen error`, err);
+      }
+    };
+
+    socket.onmessage = (event) => {
+      if (sock !== socket || closed) return;
+
+      resetHeartbeat(socket);
+
+      const raw = event.data?.toString();
+
+      if (!raw || raw === "pong") return;
+
+      try {
+        onMessage(raw, api);
+      } catch (err) {
+        console.error(`${name} socket onMessage error`, err);
+      }
+    };
+
+    socket.onerror = (err) => {
+      console.error(
+        `${name} socket error`,
+        err.message || err
+      );
+    };
+
+    socket.onclose = (event) => {
+      if (sock !== socket) return;
+
+      sock = null;
+
+      clearTimeout(pingTimer);
+      clearTimeout(pongTimer);
+
+      pingTimer = null;
+      pongTimer = null;
+
+      if (closed) return;
+
+      console.log(
+        `${name} socket closed (${event.code})`
+      );
+
+      scheduleReconnect();
+    };
+  }
+
+  function scheduleReconnect() {
+    if (closed || reconnectTimer) return;
+
+    if (
+      maxReconnectAttempts > 0 &&
+      retry >= maxReconnectAttempts
+    ) {
+      console.error(`${name} socket max reconnect attempts reached`);
+      return;
+    }
+
+    const delay = Math.min(
+      1000 * 2 ** retry,
+      maxReconnectMs
+    );
+
+    retry++;
+
+    console.log(
+      `${name} socket reconnect in ${delay}ms, retry: ${retry}`
+    );
+
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      connect();
+    }, delay);
+  }
+
+  connect();
+
+  return api;
+}
+
+// 签名函数
+function signMessage(timestamp, method, requestPath, body, secretKey) {
+  const message = timestamp + method + requestPath + body;
+  const hmac = sha256(message, secretKey);
+  return hmac.toString(Base64);
+}
+// 创建登录消息函数
+function createLoginMessage(timestamp, apiKey, passphrase, secretKey) {
+  const method = "GET";
+  const requestPath = "/users/self/verify";
+  const sign = signMessage(timestamp, method, requestPath, "", secretKey);
+  return {
+    op: "login",
+    args: [
+      {
+        apiKey,
+        passphrase,
+        timestamp: timestamp.toString(),
+        sign,
+      },
+    ],
+  };
+}
+
+module.exports = {createSocket, createLoginMessage};

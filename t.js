@@ -546,7 +546,7 @@
       }
       tbody.innerHTML = list
         .map((it) => {
-          const base = String(it.instId).replace(/-USDT-SWAP$/, "");
+          const base = String(it.instId).replace(/-USDT-SWAP$/, "").slice(0,4);
           return `
             <tr data-inst="${escapeHtml(it.instId)}">
               <td class="lh-inst">${escapeHtml(base)}<small></small></td>
@@ -698,10 +698,10 @@
           const upl = Number(p.upl);
           const cls = upl >= 0 ? "lh-up" : "lh-down";
           const ratio = (Number(p.uplRatio) * 100).toFixed(2);
-          const base = String(p.instId).replace(/-USDT-SWAP$/, "");
+          const base = String(p.instId).replace(/-USDT-SWAP$/, "").slice(0,4);
           return `
           <tr data-key="${escapeHtml(key)}">
-            <td class="lh-inst">${escapeHtml(base)}<small>-USDT</small></td>
+            <td class="lh-inst">${escapeHtml(base)}<small></small></td>
             <td><span class="lh-tag ${isLong(p) ? "lh-up" : "lh-down"}">${isLong(p) ? "多" : "空"}</span></td>
             <td>${escapeHtml(Math.abs(Number(p.pos)))}</td>
             <td>${escapeHtml(p.avgPx)}</td>
@@ -835,10 +835,10 @@
       const now = Date.now();
       tbody.innerHTML = list
         .map((it) => {
-          const base = String(it.member).replace(/-USDT-SWAP$/, "");
+          const base = String(it.member).replace(/-USDT-SWAP$/, "").slice(0,4);
           return `
           <tr data-inst="${escapeHtml(it.member)}">
-            <td class="lh-inst">${escapeHtml(base)}<small>-USDT</small></td>
+            <td class="lh-inst">${escapeHtml(base)}<small></small></td>
             <td>${new Date(it.score).toLocaleTimeString()}</td>
             <td>${ago(now - it.score)}</td>
             <td>
