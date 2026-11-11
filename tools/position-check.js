@@ -140,7 +140,7 @@ async function main() {
             channel: "positions",
             instType: "SWAP",
             instId: e.instId,
-            extraParams: '{"updateInterval": "5000"}',
+            extraParams: '{"updateInterval": "1000"}',
           }),
         );
         api.send({ op: "subscribe", args });
