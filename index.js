@@ -420,10 +420,11 @@ async function main() {
       if (!coinObj || !coinObj.close20) return; // 阈值没算出来就不下单
 
       
-      const pinSide = getPinSide(open, high, low, close);
+      
       const confirmed = data.data[0][8];
 
       if (cha > coinObj.close20 && confirmed == 1) {
+        const pinSide = getPinSide(open, high, low, close);
         console.log(open, high, low, close, cha, coinObj.close20)
         console.log('有插针哦', pinSide)
         // 没有明确插针方向，不下单

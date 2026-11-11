@@ -27,11 +27,11 @@
 
   function valueToSz(inst, valueUsdt, price) {
     const ctSize = inst.ctVal * parseFloatinst.ctMult;
-  
+
     let sz = (valueUsdt * inst.lever) / (ctSize * price);
     sz = Math.floor(sz / inst.lotSz + 1e-9) * inst.lotSz; // 1e-9 防止浮点误差少算一格
     if (sz < inst.minSz) return null;
-  
+
     return sz.toFixed(decimals(inst.lotSz)); // OKX 的 sz 要传字符串，且精度别超过 lotSz
   }
 
@@ -88,7 +88,11 @@
     return jsonResp.data;
   };
 
-  const candles = async function candles(instId = "ETH-USDT-SWAP", bar = "1m", limit = 300) {
+  const candles = async function candles(
+    instId = "ETH-USDT-SWAP",
+    bar = "1m",
+    limit = 300,
+  ) {
     let resp = await fetch(
       `${okxApiUrlBase}/market/candles?instId=${instId}&bar=${bar}&limit=${limit}&after=1794242400000`,
     );
@@ -300,14 +304,22 @@
     positionTiers,
     instrumentsPlus,
     marketTickers,
-    candles
+    candles,
   };
 
   // ======================================================================
   //                          左下角面板：新高 / 新低
   // ======================================================================
   const LOWHIGH_KEY = "okx:lowhigh";
-  const WINDOW_KEYS = ["1m376","1m328","1m312", "1m300", "1m120", "1m60", "1m30"]; // 优先级：从高到低
+  const WINDOW_KEYS = [
+    "1m376",
+    "1m328",
+    "1m312",
+    "1m300",
+    "1m120",
+    "1m60",
+    "1m30",
+  ]; // 优先级：从高到低
 
   /**
    * 排序：1m300 → 1m120 → 1m60 → 1m30 依次比较，
@@ -329,7 +341,7 @@
     const css = `
       #lh-panel {
         position: fixed; left: 16px; bottom: 16px; z-index: 99999;
-        width: 520px; max-width: calc(100vw - 32px);
+        width: 620px; max-width: calc(100vw - 32px);
         background: rgba(20, 22, 28, 0.96); color: #e6e8ee;
         border: 1px solid rgba(255,255,255,0.08); border-radius: 12px;
         box-shadow: 0 8px 28px rgba(0,0,0,0.45);
@@ -537,7 +549,7 @@
           const base = String(it.instId).replace(/-USDT-SWAP$/, "");
           return `
             <tr data-inst="${escapeHtml(it.instId)}">
-              <td class="lh-inst">${escapeHtml(base)}<small>-USDT</small></td>
+              <td class="lh-inst">${escapeHtml(base)}<small></small></td>
               <td>${tagHtml(it["1m376"])}</td>
               <td>${tagHtml(it["1m328"])}</td>
               <td>${tagHtml(it["1m312"])}</td>
@@ -546,7 +558,7 @@
               <td>${tagHtml(it["1m60"])}</td>
               <td>${tagHtml(it["1m30"])}</td>
               <td>
-  <button class="lh-btn ghost lh-op">操作</button>
+  
   <button class="lh-btn lh-buy" title="买一价限价买入 minSz">买</button>
   <button class="lh-btn lh-sell" title="卖一价限价卖出 minSz">卖</button>
 </td>
@@ -644,15 +656,15 @@
 
     const toolbar = $(".pos-toolbar");
 
-// 工具栏按钮事件，暂时空实现
-toolbar.addEventListener("click", (e) => {
-  const btn = e.target.closest(".pos-tool-btn");
-  if (!btn) return;
+    // 工具栏按钮事件，暂时空实现
+    toolbar.addEventListener("click", (e) => {
+      const btn = e.target.closest(".pos-tool-btn");
+      if (!btn) return;
 
-  const action = btn.dataset.action;
-console.log('点击了按钮', action)
-  // TODO: 后续在这里实现不同按钮的功能
-});
+      const action = btn.dataset.action;
+      console.log("点击了按钮", action);
+      // TODO: 后续在这里实现不同按钮的功能
+    });
     const posMap = new Map(); // "instId|posSide" -> 仓位数据
 
     function setStatus(text, type = "") {
