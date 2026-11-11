@@ -106,6 +106,9 @@ function monitorPosition(position) {
         )}%，差值 ${diffPercent} 个百分点。`;
 
   console.log(message);
+  if(direction == "low-to-high") {
+
+  }
 }
 
 async function main() {
@@ -133,15 +136,15 @@ async function main() {
           console.log("private login failed", data);
           return;
         }
-        const args = [{ channel: "orders", instType: "SWAP" }];
-        positionsData.forEach((e) =>
-          args.push({
-            channel: "positions",
-            instType: "SWAP",
-            instId: e.instId,
-            extraParams: '{"updateInterval": "1000"}',
-          }),
-        );
+        const args = [{ channel: "orders", instType: "SWAP" }, { channel: "positions", instType: "SWAP", extraParams: '{"updateInterval": "1000"}' }];
+        // positionsData.forEach((e) =>
+        //   args.push({
+        //     channel: "positions",
+        //     instType: "SWAP",
+        //     instId: e.instId,
+        //     extraParams: '{"updateInterval": "1000"}',
+        //   }),
+        // );
         api.send({ op: "subscribe", args });
         return;
       }
