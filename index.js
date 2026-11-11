@@ -426,7 +426,7 @@ async function main() {
       if (cha > coinObj.close20 && confirmed == 1) {
         const pinSide = getPinSide(open, high, low, close);
         console.log(open, high, low, close, cha, coinObj.close20)
-        console.log('有插针哦', pinSide)
+        console.log('有插针哦', pinSide, coinObj.instId)
         // 没有明确插针方向，不下单
         if (!pinSide) return;
 
