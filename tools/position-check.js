@@ -1,16 +1,15 @@
 require("dotenv").config();
 
 const { instruments, accountLeverageInfo, positions } = require("../okxapis");
-
 const { createSocket, createLoginMessage } = require("../utils");
+const EventEmitter = require("events");
 
 const privateWsUrl = "wss://ws.okx.com/ws/v5/private";
 
+
 // 固定队列长度
 const QUEUE_LENGTH = 10;
-
 const DIFF_THRESHOLD = 0.1;
-
 const positionQueues = new Map();
 
 // ==================== 核心监控 ====================
@@ -161,6 +160,9 @@ async function main() {
         }
 
         return;
+      }
+      if(channel == "orders"){
+        console.log(data.data)
       }
     },
   });
