@@ -154,7 +154,6 @@ async function main() {
 
       const channel = data.arg?.channel;
       if (channel == "positions") {
-        console.log(data.data.length, positionQueues)
         for (const position of data.data) {
           monitorPosition(position);
         }
