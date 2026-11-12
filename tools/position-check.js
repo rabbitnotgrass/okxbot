@@ -114,8 +114,8 @@ function analyzeQueue(instId, monitor, config, ratio, pos) {
       sz: Math.abs(pos),
       side: Number(pos) > 0 ? "sell" : "buy",
     }
-    console.log('尝试下单信息', info);
-    // order(info);
+    console.log('尝试下单信息', info, pos);
+    order(info);
   }
 }
 
