@@ -1,6 +1,6 @@
 require("dotenv").config();
 
-const { instruments, accountLeverageInfo, positions } = require("../okxapis");
+const { instruments, accountLeverageInfo, positions, order } = require("../okxapis");
 const { createSocket, createLoginMessage } = require("../utils");
 
 const privateWsUrl = "wss://ws.okx.com/ws/v5/private";
