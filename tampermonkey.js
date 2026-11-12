@@ -32,6 +32,7 @@
   };
 
   let instruments = [];
+  let coinMap;
 
   // 固定队列长度
   const QUEUE_LENGTH = 10;
@@ -503,7 +504,7 @@
   const instIdNavigate = async function instIdNavigate(
     instId = "ETH-USDT-SWAP",
   ) {
-    const instInfo = instruments.find((e) => e.instId == instId);
+    const instInfo = coinMap.get(instId);
     const clOrdId = `${instId.replaceAll("-", "")}nav`;
     const info = {
       instId,
@@ -810,7 +811,7 @@
   }
 
   async function quickLimitOrder(instId, side) {
-    const inst = instruments.find((it) => it.instId === instId);
+    const inst = coinMap.get(instId);
     if (!inst) return console.error("未找到合约:", instId);
     const ticker = (await marketTicker(instId))?.[0];
     const px = side === "buy" ? ticker?.bidPx : ticker?.askPx; // 买一 / 卖一
@@ -1349,7 +1350,7 @@ instIdNavigate(instId);
           instInfo.webTextContent = instId.split("-")[0] + "USDT 永续";
         }
         instruments = data;
-
+        coinMap = new Map(instruments.map((coin) => [coin.instId, coin]))
         console.log("instruments", instruments);
       })
       .catch((err) => {

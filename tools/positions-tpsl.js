@@ -16,6 +16,9 @@ async function main() {
       instrumentsPlus(),
       ordersAlgoPending(),
     ]);
+    const   coinMap = new Map(
+  instruments.map((coin) => [coin.instId, coin])
+);
 
     const activeIds = new Set(
       positionsData.map((p) => `${p.instId.replaceAll("-", "")}sl`),
@@ -43,9 +46,8 @@ async function main() {
     }
     for (const position of positionsData) {
       const algoClOrdId = `${position.instId.replaceAll("-", "")}sl`;
-      const instrument = instruments.find(
-        (item) => item.instId == position.instId,
-      );
+      const instrument = coinMap.get(position.instId);
+      
       const orderAlgo = await tradeOrderAlgoGet(algoClOrdId);
       if (orderAlgo.length == 0 || orderAlgo[0].state != "live") {
         const slSide = position.pos < 0 ? "buy" : "sell";

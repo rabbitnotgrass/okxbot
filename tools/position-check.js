@@ -139,14 +139,6 @@ async function main() {
           return;
         }
         const args = [{ channel: "orders", instType: "SWAP" }, { channel: "positions", instType: "SWAP", extraParams: '{"updateInterval": "1000"}' }];
-        // positionsData.forEach((e) =>
-        //   args.push({
-        //     channel: "positions",
-        //     instType: "SWAP",
-        //     instId: e.instId,
-        //     extraParams: '{"updateInterval": "1000"}',
-        //   }),
-        // );
         api.send({ op: "subscribe", args });
         return;
       }

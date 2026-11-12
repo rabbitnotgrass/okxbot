@@ -20,6 +20,7 @@ const {
 const redis = Redis.fromEnv();
 
 let coinBaseArr = []; // 合约列表
+let coinMap;
 let privateSocket, publicSocket, businessSocket;
 const publicWsUrl = "wss://ws.okx.com/ws/v5/public";
 const privateWsUrl = "wss://ws.okx.com/ws/v5/private";
@@ -227,6 +228,12 @@ async function executePinOrder(
   threshold,
   candleTime,
 ) {
+    const skipSet = await redis.smembers(process.env.OKXPINSKIP);
+
+  if (skipSet.includes(instId)) {
+    console.log(`插针合约 ${instId} 在 skip 列表中，跳过`);
+    return;
+  }
   const cooldownKey = `okx:pin:cooldown:${instId.replaceAll("-", "")}`;
 
   // Redis 原子锁：只有第一次触发能获得锁
@@ -246,12 +253,7 @@ async function executePinOrder(
     score: Date.now(),
     member: instId,
   });
-  const skipSet = await redis.smembers(process.env.OKXPINSKIP);
 
-  if (skipSet.includes(instId)) {
-    console.log(`插针合约 ${instId} 在 skip 列表中，跳过`);
-    return;
-  }
 
   const clOrdId = `pin${coinObj.clOrdIdPrefix}${pinSide}`;
 
@@ -282,6 +284,9 @@ async function executePinOrder(
 
 async function main() {
   coinBaseArr = await instrumentsPlus();
+  coinMap = new Map(
+  coinBaseArr.map((coin) => [coin.instId, coin])
+);
   const coinTickers = await tickers();
   const tickerMap = new Map(coinTickers.map((t) => [t.instId, t]));
 
@@ -375,9 +380,7 @@ async function main() {
       if (!data?.data) return;
 
       const channel = data.arg?.channel;
-      const coinObj = coinBaseArr.find(
-        (e) => e.instId == data.data[0].instId || e.instId == data.arg.instId,
-      );
+      const coinObj = coinMap.get(data.data[0].instId);
       if (!coinObj) return;
 
       if (channel == "mark-price") {
@@ -416,7 +419,7 @@ async function main() {
       const instId = data.arg.instId;
       const [, open, high, low, close] = data.data[0];
       const cha = high - low;
-      const coinObj = coinBaseArr.find((e) => e.instId == instId);
+      const coinObj = coinMap.get(instId);
       if (!coinObj || !coinObj.close20) return; // 阈值没算出来就不下单
 
       
