@@ -42,7 +42,7 @@ function createMonitor() {
 
 // ==================== 单个队列监控 ====================
 
-function analyzeQueue(instId, monitor, config, ratio) {
+function analyzeQueue(instId, monitor, config, ratio, pos) {
   const queue = monitor.samples;
 
   // 1. 加入最新收益率
