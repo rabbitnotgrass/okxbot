@@ -160,6 +160,11 @@ async function main() {
       const channel = data.arg?.channel;
       if (channel == "positions") {
         for (const position of data.data) {
+          if(position.pos == 0) {
+            console.log(position)
+            positionQueues.delete(position.instId);
+            continue;
+          }
           monitorPosition(position);
         }
 
