@@ -10,6 +10,7 @@ const BAR = "1m";
 const LIMIT = 300;
 const WINDOWS = [30, 60, 120, 300, 312, 328, 376, 472, 568, 760]; // 依次比较最近 N 根（包含最新一根）
 const REDIS_KEY = "okx:lowhigh";
+const MINSZVAL = 0.2;
 console.log(`bar=${BAR} limit=${LIMIT} windows=${WINDOWS.join(",")}`);
 
 // ------------------------- 限速 / 并发配置 -------------------------
@@ -204,7 +205,7 @@ async function main() {
     coinBase.amountSz = calcSzByValue(coinBase, amount, "floor");
   }
   coinBaseArr = coinBaseArr
-    .filter((e) => e.settleCcy == "USDT" && e.minSzVal < 0.4)
+    .filter((e) => e.settleCcy == "USDT" && e.minSzVal < MINSZVAL)
     .sort((a, b) => a.minSzVal - b.minSzVal);
   console.log("监控合约数:", coinBaseArr.length);
 

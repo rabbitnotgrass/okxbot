@@ -106,8 +106,9 @@ function monitorPosition(position) {
         )}%，差值 ${diffPercent} 个百分点。`;
 
   console.log(message);
+  return;
   if(direction == "low-to-high") {
-
+    positionQueues.delete(instId);
   }
 }
 
@@ -164,7 +165,7 @@ async function main() {
         return;
       }
       if(channel == "orders"){
-        console.log(data.data)
+        // console.log(data.data)
       }
     },
   });
