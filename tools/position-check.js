@@ -8,8 +8,9 @@ const privateWsUrl = "wss://ws.okx.com/ws/v5/private";
 
 
 // 固定队列长度
-const QUEUE_LENGTH = 10;
-const DIFF_THRESHOLD = 0.1;
+const QUEUE_LENGTH = 11;
+const QUEUE_CHECK_LENGTH = 5;
+const DIFF_THRESHOLD = 0.15;
 const positionQueues = new Map();
 
 // ==================== 核心监控 ====================
@@ -41,7 +42,7 @@ function monitorPosition(position) {
   }
 
   // 队列未满，不进行判断
-  if (queue.length < QUEUE_LENGTH) {
+  if (queue.length < QUEUE_CHECK_LENGTH) {
     return;
   }
 
