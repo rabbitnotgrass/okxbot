@@ -108,6 +108,7 @@ async function main() {
   });
   console.log(lowhighArr);
   const coinBaseArr = await instrumentsPlus();
+  const coinMap = new Map(coinBaseArr.map((coin) => [coin.instId, coin]));
   if(lowhighArr.length == 0) {
     return;
   }
@@ -132,9 +133,7 @@ async function main() {
       if (!data?.data) return;
 
       const channel = data.arg?.channel;
-      const coinObj = coinBaseArr.find(
-        (e) => e.instId == data.data[0].instId || e.instId == data.arg.instId,
-      );
+      const coinObj = coinMap.get(data.data[0].instId);
       const lowhighItem = lowhighArr.find(
         (e) => e.instId == data.data[0].instId || e.instId == data.arg.instId,
       );
