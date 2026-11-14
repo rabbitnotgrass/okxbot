@@ -10,10 +10,10 @@ const publicWsUrl = "wss://ws.okx.com/ws/v5/public";
 
 const CONFIG = {
 
-  queueLength: 21,
+  queueLength: 15,
 
   // 最高价和最低价之间的波动阈值（百分比）
-  threshold: 20,
+  threshold: 15,
 
 };
 
@@ -71,10 +71,6 @@ function calculateTrend(prices, lever) {
 
   // 最高最低价之间的波动幅度
   const changePct = ((high - low) / low) * 100 * lever;
-
-  if(changePct > 10) {
-console.log(changePct)
-  }
   
 
   if (changePct < CONFIG.threshold) {
