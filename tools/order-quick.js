@@ -146,6 +146,7 @@ function updatePrice(instId, markPx) {
   const tradeInfo = {
     instId,
     side:trend.tradeSide,
+    sz: coinMap.get(instId).minSz,
     ordType: "optimal_limit_ioc",
     tdMode: "isolated",
   }
