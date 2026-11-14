@@ -180,7 +180,7 @@ async function initInstruments() {
 
   instruments = instruments
     .filter((e) => Number(e.lever) > 20 && Number(e.minSzVal) < 0.05)
-    .slice(0, 1);
+
 
   for (const inst of instruments) {
     coinMap.set(inst.instId, inst);
