@@ -1,3 +1,4 @@
+// redis快速设置工具
 require("dotenv").config();
 
 const { Redis } = require("@upstash/redis");
@@ -323,6 +324,9 @@ async function main() {
 skip <coin...>                 添加 Set 集合（自动追加 -USDT-SWAP）
 rem <coin...>                 从 Set 集合移除元素（自动追加 -USDT-SWAP）
 all                          查看 Set 集合所有元素
+hadd eth buy 0.7            添加 Hash 字段值
+hrem eth         从 Hash 移除字段值
+hall
         `);
     rl.prompt();
 

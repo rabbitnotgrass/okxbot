@@ -520,6 +520,7 @@
     const btnElements = document.querySelectorAll(
       "button.okui-plain-button.table-item-title.inst-name.link",
     );
+
     const btnElement = Array.from(btnElements).find((e) => {
       const textContent = e.textContent.trim();
       console.log(textContent, instInfo.webTextContent);

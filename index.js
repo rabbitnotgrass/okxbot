@@ -8,13 +8,9 @@ const { Redis } = require("@upstash/redis");
 console.log("port: ", process.env.PORT);
 
 const {
-  instruments,
   instrumentsPlus,
   tickers,
   order,
-  batchOrders,
-  candles,
-  accountLeverageInfo,
 } = require("./okxapis");
 
 const redis = Redis.fromEnv();

@@ -66,7 +66,7 @@ async function instrumentsPlus() {
   return arr
     .filter(
       (e) =>
-        e.ctType === "linear" && e.settleCcy === "USDT" && e.state === "live",
+        e.instId.endsWith("-USDT-SWAP") && e.state === "live",
     )
     .map((e) => {
       const price = lastMap.get(e.instId) || 0;
@@ -80,6 +80,7 @@ async function instrumentsPlus() {
         minValue: minSzVal, // 最小下单量价值(USDT)
         minSzVal: minSzVal,
         clOrdIdPrefix: `${e.instId.replaceAll("-", "")}`,
+        close: (price * 0.1) / e.lever, // 10% 收盘价
         close20: (price * 0.2) / e.lever, // 20% 收盘价
         close50: (price * 0.5) / e.lever, // 50% 收盘价
         close100: (price * 1) / e.lever, // 100% 收盘价
