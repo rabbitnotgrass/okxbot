@@ -181,7 +181,7 @@ async function initInstruments() {
     (e) =>
       Number(e.lever) > 20 &&
       Number(e.minSzVal) < 0.05,
-  );
+  ).slice(0,1);
 
 
   for (const inst of instruments) {
@@ -252,11 +252,20 @@ async function main() {
       }
 
       for (const item of data.data) {
+        console.log(item.instId, item.markPx, formatTimestamp(item.ts))
         updatePrice(item.instId, item.markPx);
       }
     },
   });
 
+}
+
+function formatTimestamp(ts) {
+  const date = new Date(Number(ts));
+
+  const pad = (n) => String(n).padStart(2, "0");
+
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
 // ==================== 启动 ====================
