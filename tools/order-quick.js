@@ -10,13 +10,11 @@ const publicWsUrl = "wss://ws.okx.com/ws/v5/public";
 
 const CONFIG = {
 
-  queueLength: 11,
+  queueLength: 21,
 
   // 最高价和最低价之间的波动阈值（百分比）
   threshold: 12,
 
-  // 状态输出间隔
-  statusInterval: 1000,
 };
 
 // ==================== 数据维护 ====================
@@ -73,7 +71,11 @@ function calculateTrend(prices, lever) {
 
   // 最高最低价之间的波动幅度
   const changePct = ((high - low) / low) * 100 * lever;
-  console.log(changePct)
+
+  if(changePct > 6) {
+console.log(changePct)
+  }
+  
 
   if (changePct < CONFIG.threshold) {
     return null;
@@ -259,22 +261,6 @@ async function main() {
     },
   });
 
-  // 定期输出监控状态
-  setInterval(() => {
-    let ready = 0;
-
-    for (const monitor of monitorMap.values()) {
-      if (monitor.prices.length >= CONFIG.queueLength) {
-        ready++;
-      }
-    }
-
-    console.log(
-      `[MarkPrice] 总数:${monitorMap.size}`,
-      `已就绪:${ready}`,
-      `未就绪:${monitorMap.size - ready}`,
-    );
-  }, CONFIG.statusInterval);
 }
 
 // ==================== 启动 ====================
