@@ -32,14 +32,14 @@ async function candles(item, bar, limit, before, after) {
 }
 
 
-async function fetchOkxCandles({
+async function fetchOkxCandles(
   instId,
   bar = "1D",
+  limit = 300,
   before,
   after,
-  limit = 100,
   adjust = "forward",
-} = {}) {
+) {
   if (!instId) throw new Error("instId is required");
 
   const params = new URLSearchParams({
