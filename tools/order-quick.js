@@ -1,7 +1,6 @@
-
 require("dotenv").config();
 
-const { instrumentsPlus } = require("../okxapis");
+const { instrumentsPlus, order } = require("../okxapis");
 const { createSocket } = require("../utils");
 
 const publicWsUrl = "wss://ws.okx.com/ws/v5/public";
@@ -9,12 +8,8 @@ const publicWsUrl = "wss://ws.okx.com/ws/v5/public";
 // ==================== 配置 ====================
 
 const CONFIG = {
-
-  queueLength: 15,
-
-  // 最高价和最低价之间的波动阈值（百分比）
-  threshold: 15,
-
+  queueLength: 14,
+  threshold: 13,
 };
 
 // ==================== 数据维护 ====================
@@ -71,7 +66,6 @@ function calculateTrend(prices, lever) {
 
   // 最高最低价之间的波动幅度
   const changePct = ((high - low) / low) * 100 * lever;
-  
 
   if (changePct < CONFIG.threshold) {
     return null;
@@ -81,6 +75,7 @@ function calculateTrend(prices, lever) {
   if (lowIndex < highIndex) {
     return {
       side: "buy",
+      tradeSide: "sell",
       high,
       low,
       highIndex,
@@ -93,6 +88,7 @@ function calculateTrend(prices, lever) {
   if (highIndex < lowIndex) {
     return {
       side: "sell",
+      tradeSide: "buy",
       high,
       low,
       highIndex,
@@ -147,6 +143,17 @@ function updatePrice(instId, markPx) {
   }
 
   monitor.lastSignal = trend.side;
+  const tradeInfo = {
+    instId,
+    side:trend.tradeSide,
+    ordType: "optimal_limit_ioc",
+    tdMode: "isolated",
+  }
+  order(tradeInfo).then(res => {
+    console.log(res);
+  })
+
+
 
   console.log("\n========== MARK PRICE SIGNAL ==========");
 
@@ -156,18 +163,12 @@ function updatePrice(instId, markPx) {
   console.log("最低价:", trend.low);
   console.log("最高价:", trend.high);
 
-  console.log(
-    "波动幅度:",
-    trend.changePct.toFixed(4) + "%",
-  );
+  console.log("波动幅度:", trend.changePct.toFixed(4) + "%");
 
   console.log("最低价位置:", trend.lowIndex);
   console.log("最高价位置:", trend.highIndex);
 
-  console.log(
-    "价格队列:",
-    monitor.prices.join(" → "),
-  );
+  console.log("价格队列:", monitor.prices.join(" → "));
 
   console.log("=======================================\n");
 }
@@ -177,20 +178,14 @@ function updatePrice(instId, markPx) {
 async function initInstruments() {
   let instruments = await instrumentsPlus();
 
-  instruments = instruments.filter(
-    (e) =>
-      Number(e.lever) > 20 &&
-      Number(e.minSzVal) < 0.05,
-  ).slice(0,1);
-
+  instruments = instruments
+    .filter((e) => Number(e.lever) > 20 && Number(e.minSzVal) < 0.05)
+    .slice(0, 1);
 
   for (const inst of instruments) {
     coinMap.set(inst.instId, inst);
 
-    monitorMap.set(
-      inst.instId,
-      createMonitor(inst),
-    );
+    monitorMap.set(inst.instId, createMonitor(inst));
   }
 
   console.log("测试合约数量:", instruments.length);
@@ -201,7 +196,6 @@ async function initInstruments() {
 }
 
 // ==================== WebSocket ====================
-
 
 async function main() {
   let instruments = await initInstruments();
@@ -252,12 +246,11 @@ async function main() {
       }
 
       for (const item of data.data) {
-        console.log(item.instId, item.markPx, formatTimestamp(item.ts))
+        // console.log(item.instId, item.markPx, formatTimestamp(item.ts));
         updatePrice(item.instId, item.markPx);
       }
     },
   });
-
 }
 
 function formatTimestamp(ts) {
