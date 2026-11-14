@@ -31,6 +31,64 @@ async function candles(item, bar, limit, before, after) {
   return arr;
 }
 
+
+async function fetchOkxCandles({
+  instId,
+  bar = "1D",
+  before,
+  after,
+  limit = 100,
+  adjust = "forward",
+} = {}) {
+  if (!instId) throw new Error("instId is required");
+
+  const params = new URLSearchParams({
+    instId,
+    bar,
+    limit: String(limit),
+    adjust,
+    t: String(Date.now()), // 防缓存
+  });
+
+  if (before != null) params.set("before", String(before));
+  if (after != null) params.set("after", String(after));
+
+  const url = `https://www.okx.com/priapi/v5/market/candles?${params}`;
+
+  const res = await fetch(url, {
+    method: "GET",
+    credentials: "include", // 需要登录态时保留
+    headers: {
+      Accept: "application/json",
+    },
+  });
+
+  if (res.status === 429) {
+    const err = new Error("Rate limited (HTTP 429)");
+    err.status = 429;
+    throw err;
+  }
+
+  const json = await res.json();
+
+  // OKX 常见限流码
+  if (json.code === "50011" || json.code === "50026") {
+    const err = new Error(json.msg || "Rate limited");
+    err.code = json.code;
+    err.status = res.status;
+    throw err;
+  }
+
+  if (!res.ok || (json.code !== "0" && json.code !== 0)) {
+    const err = new Error(json.msg || `Request failed: ${res.status}`);
+    err.code = json.code;
+    err.status = res.status;
+    throw err;
+  }
+
+  return json.data || []; // { code, data, msg }
+}
+
 // https://www.okx.com/docs-v5/zh/#public-data-rest-api-get-instruments
 async function instruments() {
   let arr = await OkxClient.get(`/public/instruments?instType=SWAP`);
@@ -457,6 +515,7 @@ async function ordersAlgoPending(ordType = "conditional", instId) {
 
 module.exports = {
   candles,
+  fetchOkxCandles,
   historyCandles,
   markPriceCandles,
   AmendOrder,

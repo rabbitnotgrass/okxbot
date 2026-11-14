@@ -3,7 +3,7 @@ require("dotenv").config();
 const { Redis } = require("@upstash/redis");
 const redis = Redis.fromEnv();
 
-const { instrumentsPlus, tickers, candles, historyCandles } = require("./okxapis");
+const { instrumentsPlus, tickers, candles, historyCandles, fetchOkxCandles } = require("./okxapis");
 
 // ------------------------- 固定参数 -------------------------
 const BAR = "1m";
@@ -14,9 +14,9 @@ const MINSZVAL = 0.2;
 console.log(`bar=${BAR} limit=${LIMIT} windows=${WINDOWS.join(",")}`);
 
 // ------------------------- 限速 / 并发配置 -------------------------
-const RATE_MAX = 20; // 每个窗口最多请求数（官方 40，留余量）
+const RATE_MAX = 39; // 每个窗口最多请求数（官方 40，留余量）
 const RATE_WINDOW_MS = 2000; // 窗口长度
-const CONCURRENCY = 9; // 同时进行的请求数
+const CONCURRENCY = 18; // 同时进行的请求数
 const MAX_RETRY = 3; // 单个请求失败最多重试次数
 
 let coinBaseArr = []; // 合约列表
@@ -51,7 +51,7 @@ async function fetchCandles(instId) {
     await acquire();
     try {
       const data = await candles(instId, BAR, LIMIT);
-      const historyData = await candles(instId, "15m", LIMIT,null,data[data.length -1][0]);
+      const historyData = await fetchCandles(instId, "15m", LIMIT,null,data[data.length -1][0]);
       
       if (Array.isArray(data) && data.length) return [...data,...historyData];
       throw new Error("empty or invalid response");
