@@ -13,7 +13,7 @@ const CONFIG = {
   queueLength: 21,
 
   // 最高价和最低价之间的波动阈值（百分比）
-  threshold: 12,
+  threshold: 20,
 
 };
 
@@ -72,7 +72,7 @@ function calculateTrend(prices, lever) {
   // 最高最低价之间的波动幅度
   const changePct = ((high - low) / low) * 100 * lever;
 
-  if(changePct > 6) {
+  if(changePct > 10) {
 console.log(changePct)
   }
   
