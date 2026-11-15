@@ -2,7 +2,6 @@
 require("dotenv").config();
 const { Redis } = require("@upstash/redis");
 const redis = Redis.fromEnv();
-const PQueue = (await import("p-queue")).default;
 
 const {
   instrumentsPlus,
@@ -13,6 +12,10 @@ const {
 } = require("./okxapis");
 const { createSocket, businessWsUrl } = require("./utils");
 
+
+
+async function main(params) {
+  let PQueue = (await import("p-queue")).default;
 const queue = new PQueue({
   concurrency: 5,
 
@@ -22,7 +25,6 @@ const queue = new PQueue({
   carryoverIntervalCount: true,
 });
 
-async function main(params) {
   const coinBaseArr = await instrumentsPlus();
   const results = await Promise.allSettled(
     coinBaseArr.map((coin) =>
