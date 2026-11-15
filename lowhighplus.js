@@ -1,18 +1,40 @@
-
 // index.js
 require("dotenv").config();
 
 const Bottleneck = require("bottleneck");
 
-const {
-  instrumentsPlus,
-  candles,
-  fetchOkxCandles,
-} = require("./okxapis");
+const { instrumentsPlus, candles, fetchOkxCandles } = require("./okxapis");
 
 const { createSocket, businessWsUrl } = require("./utils");
+const { Redis } = require("@upstash/redis");
+const redis = Redis.fromEnv();
 
-const WINDOWS = [30, 60, 120, 300];
+const WINDOWS = [
+  { label: "20m", minutes: 20 },
+  { label: "40m", minutes: 40 },
+  { label: "1h", minutes: 60 },
+  { label: "2h", minutes: 120 },
+  { label: "4h", minutes: 240 },
+  { label: "6h", minutes: 360 },
+  { label: "12h", minutes: 720 },
+  { label: "24h", minutes: 1440 },
+];
+
+const WINDOWS_4H = [
+  { label: "1d", minutes: 1440 },
+  { label: "2d", minutes: 2880 },
+  { label: "4d", minutes: 5760 },
+  { label: "8d", minutes: 11520 },
+  { label: "12d", minutes: 17280 },
+  { label: "16d", minutes: 23040 },
+  { label: "24d", minutes: 34560 },
+  { label: "36d", minutes: 51840 },
+];
+
+const TIMEFRAME_MS = {
+  "1m": 60 * 1000,
+  "15m": 15 * 60 * 1000,
+};
 const MAX_CANDLES = 300;
 
 // ============================================================
@@ -45,9 +67,7 @@ const candleStore = {
     }
 
     // 确保最新K线在前
-    const sorted = [...data].sort(
-      (a, b) => Number(b[0]) - Number(a[0]),
-    );
+    const sorted = [...data].sort((a, b) => Number(b[0]) - Number(a[0]));
 
     // 去重，避免重复时间戳
     const unique = [];
@@ -153,25 +173,16 @@ const candleStore = {
 async function fetchTimeframe(coinBaseArr, timeframe, limit = 300) {
   const startTime = Date.now();
 
-  console.log(
-    new Date(),
-    `开始获取 ${timeframe} K线`,
-  );
+  console.log(new Date(), `开始获取 ${timeframe} K线`);
 
   const results = await Promise.all(
     coinBaseArr.map((coin) =>
       limiter.schedule(async () => {
         try {
           // 两个接口轮流调用
-          const api = apiIndex++ % 2 === 0
-            ? candles
-            : fetchOkxCandles;
+          const api = apiIndex++ % 2 === 0 ? candles : fetchOkxCandles;
 
-          const result = await api(
-            coin.instId,
-            timeframe,
-            limit,
-          );
+          const result = await api(coin.instId, timeframe, limit);
 
           if (!Array.isArray(result) || !result.length) {
             return null;
@@ -196,11 +207,7 @@ async function fetchTimeframe(coinBaseArr, timeframe, limit = 300) {
   const validResults = results.filter(Boolean);
 
   for (const item of validResults) {
-    candleStore.set(
-      item.instId,
-      timeframe,
-      item.data,
-    );
+    candleStore.set(item.instId, timeframe, item.data);
   }
 
   console.log(
@@ -211,6 +218,46 @@ async function fetchTimeframe(coinBaseArr, timeframe, limit = 300) {
   );
 
   return validResults;
+}
+
+// ============================================================
+// 合并混合K线
+// 1m负责最近数据，15m负责更早的历史数据
+// ============================================================
+
+function mergeCandles(candles1m, candles15m) {
+  // 找到1m最早的时间戳
+  const oldest1mTimestamp = candles1m.length
+    ? Math.min(...candles1m.map((e) => Number(e[0])))
+    : Infinity;
+
+  // 1m数据
+  const data1m = candles1m.map((candle) => ({
+    timestamp: Number(candle[0]),
+    timeframe: "1m",
+    duration: TIMEFRAME_MS["1m"],
+    candle,
+  }));
+
+  // 15m数据：只保留完全早于1m数据区间的K线
+  const data15m = candles15m
+    .filter((candle) => {
+      const timestamp = Number(candle[0]);
+
+      return (
+        Number.isFinite(timestamp) &&
+        timestamp + TIMEFRAME_MS["15m"] <= oldest1mTimestamp
+      );
+    })
+    .map((candle) => ({
+      timestamp: Number(candle[0]),
+      timeframe: "15m",
+      duration: TIMEFRAME_MS["15m"],
+      candle,
+    }));
+
+  // 合并并按照时间降序排列
+  return [...data1m, ...data15m].sort((a, b) => b.timestamp - a.timestamp);
 }
 
 // ============================================================
@@ -234,6 +281,14 @@ function initBusinessSocket(coinBaseArr) {
         })),
       });
 
+      api.send({
+        op: "subscribe",
+        args: coinBaseArr.map((e) => ({
+          channel: "candle15m",
+          instId: e.instId,
+        })),
+      });
+
       // 订阅4小时K线
       api.send({
         op: "subscribe",
@@ -248,9 +303,10 @@ function initBusinessSocket(coinBaseArr) {
       let data;
 
       try {
-        data = typeof raw === "string"
-          ? JSON.parse(raw)
-          : JSON.parse(raw.toString());
+        data =
+          typeof raw === "string"
+            ? JSON.parse(raw)
+            : JSON.parse(raw.toString());
       } catch (error) {
         console.error("WebSocket消息解析失败:", error.message);
         return;
@@ -269,7 +325,7 @@ function initBusinessSocket(coinBaseArr) {
       if (
         !instId ||
         !newCandle ||
-        !["candle1m", "candle4H"].includes(channel)
+        !["candle1m", "candle4H", "candle15m"].includes(channel)
       ) {
         return;
       }
@@ -279,12 +335,17 @@ function initBusinessSocket(coinBaseArr) {
 
       if (confirmed !== 1) return;
 
-      // 统一更新K线
-      candleStore.updateLatest(
-        instId,
-        channel,
-        newCandle,
-      );
+      const timeframeMap = {
+        candle1m: "1m",
+        candle15m: "15m",
+        candle4H: "4H",
+      };
+
+      const timeframe = timeframeMap[channel];
+
+      if (!timeframe) return;
+
+      candleStore.updateLatest(instId, timeframe, newCandle);
     },
   });
 }
@@ -294,30 +355,33 @@ function initBusinessSocket(coinBaseArr) {
 // candles: 最新K线在前
 // ============================================================
 
+// ============================================================
+// K线极值检测
+// 支持混合1m、15m K线
+// windowMinutes: 统计分钟数
+// ============================================================
+
 function checkExtreme(
   candles,
-  windowSize,
-  {
-    thresholdPct = 3,
-    strict = true,
-  } = {},
+  windowMinutes,
+  { thresholdPct = 3, strict = true } = {},
 ) {
   if (
     !Array.isArray(candles) ||
-    !Number.isInteger(windowSize) ||
-    windowSize < 2 ||
-    candles.length < windowSize ||
+    candles.length < 2 ||
+    !Number.isFinite(windowMinutes) ||
+    windowMinutes <= 0 ||
     !Number.isFinite(thresholdPct) ||
     thresholdPct < 0
   ) {
     return null;
   }
 
-  // 最新一根K线
+  // 最新K线
   const latest = candles[0];
 
-  const high = Number(latest?.[2]);
-  const low = Number(latest?.[3]);
+  const high = Number(latest.candle[2]);
+  const low = Number(latest.candle[3]);
 
   if (
     !Number.isFinite(high) ||
@@ -328,22 +392,39 @@ function checkExtreme(
     return null;
   }
 
-  // 排除最新一根，只统计前面的历史K线
-  const history = candles.slice(1, windowSize);
+  const latestTimestamp = latest.timestamp;
+
+  // 统计开始时间
+  const startTimestamp = latestTimestamp - windowMinutes * 60 * 1000;
+
+  // 筛选统计区间内的历史K线
+  const history = candles.filter((item) => {
+    if (item.timestamp >= latestTimestamp) {
+      return false;
+    }
+
+    const candleEnd = item.timestamp + item.duration;
+
+    return candleEnd > startTimestamp;
+  });
+
+  if (!history.length) return null;
+
+  // 检查历史数据是否覆盖窗口起点
+  const oldestHistory = history[history.length - 1];
+
+  if (oldestHistory.timestamp > startTimestamp) {
+    return null;
+  }
 
   let prevHigh = -Infinity;
   let prevLow = Infinity;
 
-  for (const candle of history) {
-    const h = Number(candle?.[2]);
-    const l = Number(candle?.[3]);
+  for (const item of history) {
+    const h = Number(item.candle[2]);
+    const l = Number(item.candle[3]);
 
-    if (
-      !Number.isFinite(h) ||
-      !Number.isFinite(l) ||
-      h <= 0 ||
-      l <= 0
-    ) {
+    if (!Number.isFinite(h) || !Number.isFinite(l) || h <= 0 || l <= 0) {
       continue;
     }
 
@@ -351,36 +432,25 @@ function checkExtreme(
     if (l < prevLow) prevLow = l;
   }
 
-  if (
-    !Number.isFinite(prevHigh) ||
-    !Number.isFinite(prevLow)
-  ) {
+  if (!Number.isFinite(prevHigh) || !Number.isFinite(prevLow)) {
     return null;
   }
 
-  // 是否真正突破历史最高、最低
-  const isHighest = strict
-    ? high > prevHigh
-    : high >= prevHigh;
+  // 是否创新高、创新低
+  const isHighest = strict ? high > prevHigh : high >= prevHigh;
 
-  const isLowest = strict
-    ? low < prevLow
-    : low <= prevLow;
+  const isLowest = strict ? low < prevLow : low <= prevLow;
 
   // 距离历史最高、最低的百分比
-  const highDistancePct =
-    ((prevHigh - high) / prevHigh) * 100;
+  const highDistancePct = ((prevHigh - high) / prevHigh) * 100;
 
-  const lowDistancePct =
-    ((low - prevLow) / prevLow) * 100;
+  const lowDistancePct = ((low - prevLow) / prevLow) * 100;
 
-  // 接近历史最高（突破也符合）
-  const nearHighest =
-    high >= prevHigh * (1 - thresholdPct / 100);
+  // 接近历史最高
+  const nearHighest = high >= prevHigh * (1 - thresholdPct / 100);
 
-  // 接近历史最低（跌破也符合）
-  const nearLowest =
-    low <= prevLow * (1 + thresholdPct / 100);
+  // 接近历史最低
+  const nearLowest = low <= prevLow * (1 + thresholdPct / 100);
 
   return {
     isHighest,
@@ -395,14 +465,58 @@ function checkExtreme(
     prevHigh,
     prevLow,
 
-    highDistancePct: Number(
-      highDistancePct.toFixed(4),
-    ),
+    highDistancePct: Number(highDistancePct.toFixed(4)),
 
-    lowDistancePct: Number(
-      lowDistancePct.toFixed(4),
-    ),
+    lowDistancePct: Number(lowDistancePct.toFixed(4)),
+
+    historyCount: history.length,
   };
+}
+
+// ============================================================
+// 检查所有时间窗口
+// ============================================================
+
+function checkAllWindows(instId) {
+  const candles1m = candleStore.get(instId, "1m");
+  const candles15m = candleStore.get(instId, "15m");
+
+  // 合并混合K线
+  const allCandles = mergeCandles(candles1m, candles15m);
+
+  const results = {};
+
+  for (const window of WINDOWS) {
+    results[window.label] = checkExtreme(allCandles, window.minutes, {
+      thresholdPct: 3,
+      strict: true,
+    });
+  }
+
+  return results;
+}
+
+function checkAll4HWindows(instId) {
+  const candles4h = candleStore.get(instId, "4H");
+
+  // 将4H原始K线转换成checkExtreme需要的结构
+  const data = candles4h.map((candle) => ({
+    timestamp: Number(candle[0]),
+    timeframe: "4H",
+    duration: 4 * 60 * 60 * 1000,
+    candle,
+  }));
+
+  const results = {};
+
+  for (const window of WINDOWS_4H) {
+    results[window.label] = checkExtreme(data, window.minutes, {
+      thresholdPct: 3,
+      strict: true,
+    });
+  }
+
+  return results;
 }
 
 // ============================================================
@@ -414,7 +528,8 @@ async function main() {
     console.log(new Date(), "开始初始化");
 
     // 获取所有合约
-    const coinBaseArr = await instrumentsPlus();
+    let coinBaseArr = await instrumentsPlus();
+    coinBaseArr = coinBaseArr.slice(0, 2);
 
     if (!Array.isArray(coinBaseArr) || !coinBaseArr.length) {
       throw new Error("未获取到合约列表");
@@ -422,27 +537,161 @@ async function main() {
 
     // 去重
     const uniqueCoins = [
-      ...new Map(
-        coinBaseArr.map((e) => [e.instId, e]),
-      ).values(),
+      ...new Map(coinBaseArr.map((e) => [e.instId, e])).values(),
     ];
 
-    console.log(
-      new Date(),
-      `合约总数: ${uniqueCoins.length}`,
-    );
+    console.log(new Date(), `合约总数: ${uniqueCoins.length}`);
 
     // 同时获取1m和4H历史K线
     await Promise.all([
       fetchTimeframe(uniqueCoins, "1m", MAX_CANDLES),
       fetchTimeframe(uniqueCoins, "15m", MAX_CANDLES),
       fetchTimeframe(uniqueCoins, "4H", MAX_CANDLES),
-
     ]);
 
-    console.log(
-      new Date(),
-      `历史K线初始化完成，共 ${candleStore.size} 个合约`,
+    console.log(new Date(), `历史K线初始化完成，共 ${candleStore.size} 个合约`);
+
+    setInterval(async () => {
+      const lowHighArr = [];
+
+      for (const coin of uniqueCoins) {
+        const { instId } = coin;
+
+        const resultItem = {
+          instId,
+          bar: "1m",
+          thresholdPct: 3,
+          flag: 0,
+        };
+
+        // 获取该合约所有窗口的检测结果
+        const results = checkAllWindows(instId);
+
+        for (const window of WINDOWS) {
+          const key = `${window.label}`;
+          const result = results[window.label];
+
+          if (!result) {
+            resultItem[key] = null;
+            continue;
+          }
+
+          resultItem[key] = {
+            isHighest: result.isHighest,
+            isLowest: result.isLowest,
+
+            nearHighest: result.nearHighest,
+            nearLowest: result.nearLowest,
+
+            high: result.high,
+            low: result.low,
+
+            prevHigh: result.prevHigh,
+            prevLow: result.prevLow,
+
+            highDistancePct: result.highDistancePct,
+            lowDistancePct: result.lowDistancePct,
+          };
+        }
+
+        // 汇总所有窗口的信号
+        const signals = WINDOWS.map(
+          (window) => resultItem[`${window.label}`],
+        ).filter(Boolean);
+
+        const hasHighest = signals.some((result) => result.nearHighest);
+        const hasLowest = signals.some((result) => result.nearLowest);
+
+        if (hasHighest && hasLowest) {
+          resultItem.flag = 2;
+        } else if (hasHighest) {
+          resultItem.flag = 1;
+        } else if (hasLowest) {
+          resultItem.flag = -1;
+        }
+
+        // 只保留至少一个窗口出现极值信号的合约
+        if (resultItem.flag !== 0) {
+          lowHighArr.push(resultItem);
+        }
+      }
+
+      console.log(lowHighArr);
+
+      await redis.set("okx:low:high:1m", JSON.stringify(lowHighArr));
+    }, 1000 * 50);
+
+    setInterval(
+      async () => {
+        const lowHighArr = [];
+
+        for (const coin of uniqueCoins) {
+          const { instId } = coin;
+
+          const resultItem = {
+            instId,
+            bar: "4H",
+            thresholdPct: 3,
+            flag: 0,
+          };
+
+          // 获取4H所有窗口的检测结果
+          const results = checkAll4HWindows(instId);
+
+          for (const window of WINDOWS_4H) {
+            const key = `${window.label}`;
+            const result = results[window.label];
+
+            if (!result) {
+              resultItem[key] = null;
+              continue;
+            }
+
+            resultItem[key] = {
+              isHighest: result.isHighest,
+              isLowest: result.isLowest,
+
+              nearHighest: result.nearHighest,
+              nearLowest: result.nearLowest,
+
+              high: result.high,
+              low: result.low,
+
+              prevHigh: result.prevHigh,
+              prevLow: result.prevLow,
+
+              highDistancePct: result.highDistancePct,
+              lowDistancePct: result.lowDistancePct,
+            };
+          }
+
+          // 汇总所有窗口的信号
+          const signals = WINDOWS_4H.map(
+            (window) => resultItem[`${window.label}`],
+          ).filter(Boolean);
+
+          const hasHighest = signals.some((result) => result.nearHighest);
+          const hasLowest = signals.some((result) => result.nearLowest);
+
+          if (hasHighest && hasLowest) {
+            resultItem.flag = 2;
+          } else if (hasHighest) {
+            resultItem.flag = 1;
+          } else if (hasLowest) {
+            resultItem.flag = -1;
+          }
+
+          // 只保留至少一个窗口出现极值信号的合约
+          if (resultItem.flag !== 0) {
+            lowHighArr.push(resultItem);
+          }
+        }
+
+        console.log("4H极值统计:", lowHighArr);
+
+        await redis.set("okx:lowhigh:4h", JSON.stringify(lowHighArr));
+      },
+      1000 * 60 * 60 * 3,
     );
 
     // 启动WebSocket
