@@ -28,7 +28,7 @@ async function main(params) {
     coinBaseArr.map((coin) =>
       limiter.schedule(async () => {
         try {
-          const result = await candles(coin.instId, "1m");
+          const result = await candles(coin.instId, "1m", 300);
           return {
             instId: coin.instId,
             data: result,
