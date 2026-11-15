@@ -4,9 +4,9 @@ const { Redis } = require("@upstash/redis");
 const redis = Redis.fromEnv();
 const Bottleneck = require("bottleneck");
 const limiter = new Bottleneck({
-  maxConcurrent: 5,
-  reservoir: 80,
-  reservoirRefreshAmount: 80,
+  maxConcurrent: 6,
+  reservoir: 100,
+  reservoirRefreshAmount: 100,
   reservoirRefreshInterval: 2000,
   minTime: 10,
 });
