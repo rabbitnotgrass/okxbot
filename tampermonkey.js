@@ -656,13 +656,14 @@
   // ======================================================================
   const LOWHIGH_KEY = "okx:lowhigh:1m";
   const WINDOW_KEYS = [
-    "1m376",
-    "1m328",
-    "1m312",
-    "1m300",
-    "1m120",
-    "1m60",
-    "1m30",
+    "24h",
+    "12h",
+    "6h",
+    "4h",
+    "2h",
+    "1h",
+    "40m",
+    "20m",
   ]; // 优先级：从高到低
 
   /**
@@ -857,7 +858,7 @@
             <thead>
               <tr>
                 <th>合约</th>
-                <th>1m376</th><th>1m328</th><th>1m312</th><th>1m300</th><th>1m120</th><th>1m60</th><th>1m30</th>
+                ${WINDOW_KEYS.map((k) => `<th>${k}</th>`).join("")}
                 <th>操作</th>
               </tr>
             </thead>
@@ -896,13 +897,7 @@
           return `
             <tr data-inst="${escapeHtml(it.instId)}">
               <td class="lh-inst">${escapeHtml(base)}<small></small></td>
-              <td>${tagHtml(it["1m376"])}</td>
-              <td>${tagHtml(it["1m328"])}</td>
-              <td>${tagHtml(it["1m312"])}</td>
-              <td>${tagHtml(it["1m300"])}</td>
-              <td>${tagHtml(it["1m120"])}</td>
-              <td>${tagHtml(it["1m60"])}</td>
-              <td>${tagHtml(it["1m30"])}</td>
+              ${WINDOW_KEYS.map((k) => `<td>${tagHtml(it[k])}</td>`).join("")}
               <td>
   
   <button class="lh-btn lh-buy" title="买一价限价买入 minSz">买</button>
@@ -942,6 +937,7 @@
       statusEl.textContent = "加载中...";
       try {
         const raw = await upstashGet(LOWHIGH_KEY);
+        console.log(raw)
         let list = [];
         if (raw) {
           const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
@@ -989,7 +985,7 @@
       let hasLowest = false;
 
       for (const key of Object.keys(item)) {
-        if (!/^1m\d+$/.test(key)) continue;
+        if (!WINDOW_KEYS.includes(key)) continue;
 
         const v = item[key];
 
