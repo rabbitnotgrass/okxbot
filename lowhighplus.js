@@ -616,7 +616,7 @@ async function main() {
         }
       }
 
-      console.log(lowHighArr);
+      // console.log(lowHighArr);
 
       await redis.set("okx:lowhigh:1m", JSON.stringify(lowHighArr));
     }, 1000 * 50);
