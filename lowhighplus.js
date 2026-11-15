@@ -23,7 +23,7 @@ const WINDOWS = [30, 60, 120, 300];
 
 async function main(params) {
   let coinBaseArr = await instrumentsPlus();
-  // coinBaseArr = coinBaseArr.slice(0, 1);
+  coinBaseArr = coinBaseArr.slice(0, 50);
   const coinMap = new Map(coinBaseArr.map((e) => [e.instId, e]));
 
   // 使用 limiter 轮流调用 candles 和 fetchOkxCandles 获取所有合约的 1m K线
