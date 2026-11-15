@@ -33,7 +33,7 @@ async function main(params) {
       limiter.schedule(async () => {
         try {
           const api = apiIndex++ % 2 === 0 ? candles : fetchOkxCandles;
-          const result = await api(coin.instId, "candle1m", 300);
+          const result = await api(coin.instId, "1m", 300);
 
           return {
             instId: coin.instId,
@@ -62,7 +62,7 @@ async function main(params) {
       limiter.schedule(async () => {
         try {
           const api = apiIndex++ % 2 === 0 ? candles : fetchOkxCandles;
-          const result = await api(coin.instId, "candle4H", 300);
+          const result = await api(coin.instId, "4H", 300);
 
           return {
             instId: coin.instId,
