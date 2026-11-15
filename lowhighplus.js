@@ -2,7 +2,14 @@
 require("dotenv").config();
 const { Redis } = require("@upstash/redis");
 const redis = Redis.fromEnv();
-const { CustomEvent } = require("node:events");
+const Bottleneck = require("bottleneck");
+const limiter = new Bottleneck({
+  maxConcurrent: 5,
+  reservoir: 40,
+  reservoirRefreshAmount: 40,
+  reservoirRefreshInterval: 2000,
+  minTime: 10,
+});
 
 const {
   instrumentsPlus,
@@ -13,46 +20,34 @@ const {
 } = require("./okxapis");
 const { createSocket, businessWsUrl } = require("./utils");
 
-
-
 async function main(params) {
-  let PQueue = (await import("p-queue")).default;
-const queue = new PQueue({
-  concurrency: 5,
-
-  intervalCap: 35,
-  interval: 2000,
-
-  carryoverIntervalCount: true,
-});
-
   const coinBaseArr = await instrumentsPlus();
-  const results = await Promise.allSettled(
-    coinBaseArr.map((coin) =>
-      queue.add(async () => {
-        const rows = await candles(coin.instId, "1m", "300");
 
-        return {
-          instId: coin.instId,
-          candles: rows,
-        };
+  // 使用 limiter 获取所有合约的 1m K 线数据
+  const candleResults = await Promise.all(
+    coinBaseArr.map((coin) =>
+      limiter.schedule(async () => {
+        try {
+          const result = await candles(coin.instId, "1m");
+          return {
+            instId: coin.instId,
+            data: result,
+          };
+        } catch (error) {
+          console.error(`获取 ${coin.instId} 1m K线失败:`, error);
+          return null;
+        }
       }),
     ),
   );
 
-  const coinMap = new Map();
+  const validResults = candleResults.filter(Boolean);
 
-results.forEach((result) => {
-    if (result.status === "fulfilled") {
-        coinMap.set(result.value.instId, result.value.candles);
-    } else {
-        console.error("获取合约 K 线失败:", result.reason);
-    }
-});
+  console.log(
+    `1m K线获取完成，共 ${validResults.length}/${coinBaseArr.length} 个合约`,
+  );
 
-console.log(`1m K线获取完成，成功 ${coinMap.size}/${coinBaseArr.length}`);
-
-  // minitask——使用queue，candles获取所有合约的1m k线数据
+  // minitask——使用limiter，candles获取所有合约的1m k线数据
   return;
   const businessSocket = createSocket({
     name: "business",
