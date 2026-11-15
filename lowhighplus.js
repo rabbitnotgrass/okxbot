@@ -5,8 +5,8 @@ const redis = Redis.fromEnv();
 const Bottleneck = require("bottleneck");
 const limiter = new Bottleneck({
   maxConcurrent: 5,
-  reservoir: 40,
-  reservoirRefreshAmount: 40,
+  reservoir: 80,
+  reservoirRefreshAmount: 80,
   reservoirRefreshInterval: 2000,
   minTime: 10,
 });
@@ -23,12 +23,16 @@ const { createSocket, businessWsUrl } = require("./utils");
 async function main(params) {
   const coinBaseArr = await instrumentsPlus();
 
-  // 使用 limiter 获取所有合约的 1m K 线数据
+  // 使用 limiter 轮流调用 candles 和 fetchOkxCandles 获取所有合约的 1m K线
+  let apiIndex = 0;
+
   const candleResults = await Promise.all(
     coinBaseArr.map((coin) =>
       limiter.schedule(async () => {
         try {
-          const result = await candles(coin.instId, "1m", 300);
+          const api = apiIndex++ % 2 === 0 ? candles : fetchOkxCandles;
+          const result = await api(coin.instId, "1m", 300);
+
           return {
             instId: coin.instId,
             data: result,
