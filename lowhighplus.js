@@ -37,6 +37,18 @@ async function main(params) {
     ),
   );
 
+  const coinMap = new Map();
+
+results.forEach((result) => {
+    if (result.status === "fulfilled") {
+        coinMap.set(result.value.instId, result.value.candles);
+    } else {
+        console.error("获取合约 K 线失败:", result.reason);
+    }
+});
+
+console.log(`1m K线获取完成，成功 ${coinMap.size}/${coinBaseArr.length}`);
+
   // minitask——使用queue，candles获取所有合约的1m k线数据
   return;
   const businessSocket = createSocket({
