@@ -531,7 +531,7 @@ async function main() {
 
     // 获取所有合约
     let coinBaseArr = await instrumentsPlus();
-    coinBaseArr = coinBaseArr.filter(e => e.minSzVal < 0.21 )
+    coinBaseArr = coinBaseArr.filter((e) => e.minSzVal < 0.21);
 
     if (!Array.isArray(coinBaseArr) || !coinBaseArr.length) {
       throw new Error("未获取到合约列表");
@@ -553,12 +553,15 @@ async function main() {
 
     console.log(new Date(), `历史K线初始化完成，共 ${candleStore.size} 个合约`);
 
-    setInterval(async () => {
-      console.log(new Date(), "开始检查1m窗口");
+    /**
+     * 1m K线极值统计任务
+     */
+    async function runLowHigh1mTask(coinBaseArr) {
+      console.log(new Date(), "开始执行1m窗口统计");
 
       const lowHighArr = [];
 
-      for (const coin of uniqueCoins) {
+      for (const coin of coinBaseArr) {
         const { instId } = coin;
 
         const resultItem = {
@@ -572,7 +575,7 @@ async function main() {
         const results = checkAllWindows(instId);
 
         for (const window of WINDOWS) {
-          const key = `${window.label}`;
+          const key = window.label;
           const result = results[window.label];
 
           if (!result) {
@@ -583,24 +586,20 @@ async function main() {
           resultItem[key] = {
             isHighest: result.isHighest,
             isLowest: result.isLowest,
-
             nearHighest: result.nearHighest,
             nearLowest: result.nearLowest,
-
             high: result.high,
             low: result.low,
-
             prevHigh: result.prevHigh,
             prevLow: result.prevLow,
-
             highDistancePct: result.highDistancePct,
             lowDistancePct: result.lowDistancePct,
           };
         }
 
-        // 汇总所有窗口的信号
+        // 汇总所有窗口信号
         const signals = WINDOWS.map(
-          (window) => resultItem[`${window.label}`],
+          (window) => resultItem[window.label],
         ).filter(Boolean);
 
         const hasHighest = signals.some((result) => result.nearHighest);
@@ -614,88 +613,107 @@ async function main() {
           resultItem.flag = -1;
         }
 
-        // 只保留至少一个窗口出现极值信号的合约
+        // 只保留出现极值信号的合约
         if (resultItem.flag !== 0) {
           lowHighArr.push(resultItem);
         }
       }
 
-      // console.log(lowHighArr);
-
       await redis.set("okx:lowhigh:1m", JSON.stringify(lowHighArr));
-    }, 1000 * 50);
 
-    setInterval(
-      async () => {
-        console.log(new Date(), "开始检查4H窗口");
+      console.log(new Date(), `1m统计完成，共 ${lowHighArr.length} 个合约`);
 
-        const lowHighArr = [];
+      return lowHighArr;
+    }
 
-        for (const coin of uniqueCoins) {
-          const { instId } = coin;
+    /**
+     * 4H K线极值统计任务
+     */
+    async function runLowHigh4HTask(coinBaseArr) {
+      console.log(new Date(), "开始执行4H窗口统计");
 
-          const resultItem = {
-            instId,
-            bar: "4H",
-            thresholdPct: 3,
-            flag: 0,
+      const lowHighArr = [];
+
+      for (const coin of coinBaseArr) {
+        const { instId } = coin;
+
+        const resultItem = {
+          instId,
+          bar: "4H",
+          thresholdPct: 3,
+          flag: 0,
+        };
+
+        // 获取4H所有窗口的检测结果
+        const results = checkAll4HWindows(instId);
+
+        for (const window of WINDOWS_4H) {
+          const key = window.label;
+          const result = results[window.label];
+
+          if (!result) {
+            resultItem[key] = null;
+            continue;
+          }
+
+          resultItem[key] = {
+            isHighest: result.isHighest,
+            isLowest: result.isLowest,
+            nearHighest: result.nearHighest,
+            nearLowest: result.nearLowest,
+            high: result.high,
+            low: result.low,
+            prevHigh: result.prevHigh,
+            prevLow: result.prevLow,
+            highDistancePct: result.highDistancePct,
+            lowDistancePct: result.lowDistancePct,
           };
-
-          // 获取4H所有窗口的检测结果
-          const results = checkAll4HWindows(instId);
-
-          for (const window of WINDOWS_4H) {
-            const key = `${window.label}`;
-            const result = results[window.label];
-
-            if (!result) {
-              resultItem[key] = null;
-              continue;
-            }
-
-            resultItem[key] = {
-              isHighest: result.isHighest,
-              isLowest: result.isLowest,
-
-              nearHighest: result.nearHighest,
-              nearLowest: result.nearLowest,
-
-              high: result.high,
-              low: result.low,
-
-              prevHigh: result.prevHigh,
-              prevLow: result.prevLow,
-
-              highDistancePct: result.highDistancePct,
-              lowDistancePct: result.lowDistancePct,
-            };
-          }
-
-          // 汇总所有窗口的信号
-          const signals = WINDOWS_4H.map(
-            (window) => resultItem[`${window.label}`],
-          ).filter(Boolean);
-
-          const hasHighest = signals.some((result) => result.nearHighest);
-          const hasLowest = signals.some((result) => result.nearLowest);
-
-          if (hasHighest && hasLowest) {
-            resultItem.flag = 2;
-          } else if (hasHighest) {
-            resultItem.flag = 1;
-          } else if (hasLowest) {
-            resultItem.flag = -1;
-          }
-
-          // 只保留至少一个窗口出现极值信号的合约
-          if (resultItem.flag !== 0) {
-            lowHighArr.push(resultItem);
-          }
         }
 
-        console.log("4H极值统计:", lowHighArr);
+        // 汇总所有窗口信号
+        const signals = WINDOWS_4H.map(
+          (window) => resultItem[window.label],
+        ).filter(Boolean);
 
-        await redis.set("okx:lowhigh:4h", JSON.stringify(lowHighArr));
+        const hasHighest = signals.some((result) => result.nearHighest);
+        const hasLowest = signals.some((result) => result.nearLowest);
+
+        if (hasHighest && hasLowest) {
+          resultItem.flag = 2;
+        } else if (hasHighest) {
+          resultItem.flag = 1;
+        } else if (hasLowest) {
+          resultItem.flag = -1;
+        }
+
+        // 只保留出现极值信号的合约
+        if (resultItem.flag !== 0) {
+          lowHighArr.push(resultItem);
+        }
+      }
+
+      await redis.set("okx:lowhigh:4h", JSON.stringify(lowHighArr));
+
+      console.log(new Date(), `4H统计完成，共 ${lowHighArr.length} 个合约`);
+
+      return lowHighArr;
+    }
+
+    // 启动时立即执行一次
+    await Promise.all([
+      runLowHigh1mTask(uniqueCoins),
+      runLowHigh4HTask(uniqueCoins),
+    ]);
+
+    // 1m 每50秒执行一次
+    setInterval(() => {
+      runLowHigh1mTask(uniqueCoins).catch(console.error);
+    }, 1000 * 50);
+
+    // 4H 每3小时执行一次
+    setInterval(
+      () => {
+        runLowHigh4HTask(uniqueCoins).catch(console.error);
       },
       1000 * 60 * 60 * 3,
     );
