@@ -4,7 +4,7 @@ const { Redis } = require("@upstash/redis");
 const redis = Redis.fromEnv();
 const Bottleneck = require("bottleneck");
 const limiter = new Bottleneck({
-  maxConcurrent: 6,
+  maxConcurrent: 5,
   reservoir: 80,
   reservoirRefreshAmount: 80,
   reservoirRefreshInterval: 2000,
@@ -21,7 +21,9 @@ const {
 const { createSocket, businessWsUrl } = require("./utils");
 
 async function main(params) {
-  const coinBaseArr = await instrumentsPlus();
+  let coinBaseArr = await instrumentsPlus();
+  coinBaseArr = coinBaseArr.slice(0,3);
+  const coinMap = new Map(coinBaseArr.map((e) => [e.instId, e]));
 
   // 使用 limiter 轮流调用 candles 和 fetchOkxCandles 获取所有合约的 1m K线
   let apiIndex = 0;
@@ -46,14 +48,15 @@ async function main(params) {
   );
 
   const validResults = candleResults.filter(Boolean);
+  validResults.forEach((e) => {
+    candleStore.set(e.instId, "1m", e.data);
+  });
 
   console.log(
     new Date(Date.now()),
     `1m K线获取完成，共 ${validResults.length}/${coinBaseArr.length} 个合约`,
   );
 
-  // minitask——使用limiter，candles获取所有合约的1m k线数据
-  return;
   const businessSocket = createSocket({
     name: "business",
     url: businessWsUrl,
@@ -61,7 +64,7 @@ async function main(params) {
       api.send({
         op: "subscribe",
         args: coinBaseArr.map((e) => ({
-          channel: "candle1s",
+          channel: "candle1m",
           instId: e.instId,
         })),
       });
@@ -75,44 +78,89 @@ async function main(params) {
       if (data?.arg?.channel != "candle1s" || !data?.data) return;
 
       const instId = data.arg.instId;
-      const [, open, high, low, close] = data.data[0];
-      const cha = high - low;
-      const coinObj = coinMap.get(instId);
-      if (!coinObj || !coinObj.close20) return; // 阈值没算出来就不下单
-
       const confirmed = data.data[0][8];
 
-      if (cha > coinObj.close20 && confirmed == 1) {
-        const pinSide = getPinSide(open, high, low, close);
-        console.log(open, high, low, close, cha, coinObj.close20);
-        console.log("有插针哦", pinSide, coinObj.instId);
-        // 没有明确插针方向，不下单
-        if (!pinSide) return;
+      if (confirmed == 1) {
+        console.log(instId, data.data[0]);
+                // 更新 1m K线
+        const newCandle = data.data[0];
+        const candles1m = candleStore.get(instId, "1m");
 
-        console.log(
-          "监控到插针",
-          instId,
-          cha,
-          coinObj.close20,
-          data.data[0][0],
-          confirmed,
-          pinSide,
-        );
+        if (!candles1m.length) return;
 
-        // 执行交易（包含 Redis 5 分钟冷却锁）
-        executePinOrder(
-          coinObj,
-          instId,
-          pinSide,
-          cha,
-          coinObj.close20,
-          data.data[0][0],
-        ).catch((err) => {
-          console.error("插针处理异常:", instId, err);
-        });
+        const newTimestamp = Number(newCandle[0]);
+        const lastCandle = candles1m[candles1m.length - 1];
+        const lastTimestamp = Number(lastCandle[0]);
+
+        if (newTimestamp > lastTimestamp) {
+          candles1m.push(newCandle);
+          if (candles1m.length > 300) {
+            candles1m.shift();
+          }
+        } else if (newTimestamp === lastTimestamp) {
+          candles1m[candles1m.length - 1] = newCandle;
+        }
+
+        candleStore.update(instId, "1m", candles1m);
+        
       }
     },
   });
 }
+
+const candleStore = {
+    data: new Map(),
+
+    // 设置 K 线
+    set(instId, timeframe, candles) {
+        if (!this.data.has(instId)) {
+            this.data.set(instId, new Map());
+        }
+
+        this.data.get(instId).set(timeframe, candles);
+    },
+
+    // 获取 K 线
+    get(instId, timeframe) {
+        return this.data.get(instId)?.get(timeframe) || [];
+    },
+
+    // 更新 K 线
+    update(instId, timeframe, candles) {
+        this.set(instId, timeframe, candles);
+    },
+
+    // 获取某个合约的全部周期
+    getCoin(instId) {
+        return this.data.get(instId);
+    },
+
+    // 获取所有合约
+    getAll() {
+        return this.data;
+    },
+
+    // 删除某个周期
+    deleteTimeframe(instId, timeframe) {
+        const coin = this.data.get(instId);
+        if (!coin) return;
+
+        coin.delete(timeframe);
+
+        if (coin.size === 0) {
+            this.data.delete(instId);
+        }
+    },
+
+    // 删除合约
+    delete(instId) {
+        return this.data.delete(instId);
+    },
+
+    // 合约数量
+    get size() {
+        return this.data.size;
+    }
+};
 
 main();
