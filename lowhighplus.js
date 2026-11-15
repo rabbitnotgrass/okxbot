@@ -531,7 +531,7 @@ async function main() {
 
     // 获取所有合约
     let coinBaseArr = await instrumentsPlus();
-    coinBaseArr = coinBaseArr.filter(e => e.minSzVal < 0.4 )
+    coinBaseArr = coinBaseArr.filter(e => e.minSzVal < 0.21 )
 
     if (!Array.isArray(coinBaseArr) || !coinBaseArr.length) {
       throw new Error("未获取到合约列表");
