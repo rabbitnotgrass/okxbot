@@ -2,7 +2,7 @@
 require("dotenv").config();
 const { Redis } = require("@upstash/redis");
 const redis = Redis.fromEnv();
-const PQueue = require("p-queue");
+const PQueue = (await import("p-queue")).default;
 
 const {
   instrumentsPlus,
