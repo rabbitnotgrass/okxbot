@@ -5,8 +5,8 @@ const redis = Redis.fromEnv();
 const Bottleneck = require("bottleneck");
 const limiter = new Bottleneck({
   maxConcurrent: 6,
-  reservoir: 100,
-  reservoirRefreshAmount: 100,
+  reservoir: 80,
+  reservoirRefreshAmount: 80,
   reservoirRefreshInterval: 2000,
   minTime: 10,
 });
