@@ -25,7 +25,7 @@ async function main(params) {
 
   // 使用 limiter 轮流调用 candles 和 fetchOkxCandles 获取所有合约的 1m K线
   let apiIndex = 0;
-  console.log(Date.now().toString(), "开始获取 1m K线");
+  console.log(new Date(Date.now()), "开始获取 1m K线");
   const candleResults = await Promise.all(
     coinBaseArr.map((coin) =>
       limiter.schedule(async () => {
@@ -48,7 +48,7 @@ async function main(params) {
   const validResults = candleResults.filter(Boolean);
 
   console.log(
-    Date.now().toString(),
+    new Date(Date.now()),
     `1m K线获取完成，共 ${validResults.length}/${coinBaseArr.length} 个合约`,
   );
 
