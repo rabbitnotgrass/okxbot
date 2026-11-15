@@ -62,14 +62,14 @@ async function main(params) {
       limiter.schedule(async () => {
         try {
           const api = apiIndex++ % 2 === 0 ? candles : fetchOkxCandles;
-          const result = await api(coin.instId, "candle4h", 300);
+          const result = await api(coin.instId, "candle4H", 300);
 
           return {
             instId: coin.instId,
             data: result,
           };
         } catch (error) {
-          console.error(`获取 ${coin.instId} candle4h K线失败:`, error);
+          console.error(`获取 ${coin.instId} candle4H K线失败:`, error);
           return null;
         }
       }),
@@ -77,15 +77,15 @@ async function main(params) {
   );
   const validResults4h = candleResults4h.filter(Boolean);
   validResults4h.forEach((e) => {
-    candleStore.set(e.instId, "candle4h", e.data);
+    candleStore.set(e.instId, "candle4H", e.data);
   });
 
   console.log(
     new Date(Date.now()),
-    `candle4h K线获取完成，共 ${validResults4h.length}/${coinBaseArr.length} 个合约`,
+    `candle4H K线获取完成，共 ${validResults4h.length}/${coinBaseArr.length} 个合约`,
   );
   validResults4h.forEach((e) => {
-    candleStore.set(e.instId, "candle4h", e.data);
+    candleStore.set(e.instId, "candle4H", e.data);
   });
 
   const businessSocket = createSocket({
@@ -102,7 +102,7 @@ async function main(params) {
       api.send({
         op: "subscribe",
         args: coinBaseArr.map((e) => ({
-          channel: "candle4h",
+          channel: "candle4H",
           instId: e.instId,
         })),
       });
@@ -114,7 +114,7 @@ async function main(params) {
         return;
       }
       const channel = data?.arg?.channel;
-      if (channel != "candle1m" || !data?.data || channel != "candle4h") return;
+      if (channel != "candle1m" || !data?.data || channel != "candle4H") return;
 
       const instId = data.arg.instId;
       const confirmed = data.data[0][8];
