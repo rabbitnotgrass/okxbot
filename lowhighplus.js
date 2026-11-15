@@ -22,25 +22,25 @@ const { createSocket, businessWsUrl } = require("./utils");
 
 async function main(params) {
   let coinBaseArr = await instrumentsPlus();
-  coinBaseArr = coinBaseArr.slice(0,3);
+  coinBaseArr = coinBaseArr.slice(0,1);
   const coinMap = new Map(coinBaseArr.map((e) => [e.instId, e]));
 
   // 使用 limiter 轮流调用 candles 和 fetchOkxCandles 获取所有合约的 1m K线
   let apiIndex = 0;
-  console.log(new Date(Date.now()), "开始获取 1m K线");
+  console.log(new Date(Date.now()), "开始获取 candle1m K线");
   const candleResults = await Promise.all(
     coinBaseArr.map((coin) =>
       limiter.schedule(async () => {
         try {
           const api = apiIndex++ % 2 === 0 ? candles : fetchOkxCandles;
-          const result = await api(coin.instId, "1m", 300);
+          const result = await api(coin.instId, "candle1m", 300);
 
           return {
             instId: coin.instId,
             data: result,
           };
         } catch (error) {
-          console.error(`获取 ${coin.instId} 1m K线失败:`, error);
+          console.error(`获取 ${coin.instId} candle1m K线失败:`, error);
           return null;
         }
       }),
@@ -49,13 +49,44 @@ async function main(params) {
 
   const validResults = candleResults.filter(Boolean);
   validResults.forEach((e) => {
-    candleStore.set(e.instId, "1m", e.data);
+    candleStore.set(e.instId, "candle1m", e.data);
   });
 
   console.log(
     new Date(Date.now()),
-    `1m K线获取完成，共 ${validResults.length}/${coinBaseArr.length} 个合约`,
+    `candle1m K线获取完成，共 ${validResults.length}/${coinBaseArr.length} 个合约`,
   );
+
+  const candleResults4h = await Promise.all(
+    coinBaseArr.map((coin) =>
+      limiter.schedule(async () => {
+        try {
+          const api = apiIndex++ % 2 === 0 ? candles : fetchOkxCandles;
+          const result = await api(coin.instId, "candle4h", 300);
+
+          return {
+            instId: coin.instId,
+            data: result,
+          };
+        } catch (error) {
+          console.error(`获取 ${coin.instId} candle4h K线失败:`, error);
+          return null;
+        }
+      }),
+    ),
+  );
+  const validResults4h = candleResults4h.filter(Boolean);
+  validResults4h.forEach((e) => {
+    candleStore.set(e.instId, "candle4h", e.data);
+  });
+
+  console.log(
+    new Date(Date.now()),
+    `candle4h K线获取完成，共 ${validResults4h.length}/${coinBaseArr.length} 个合约`,
+  );
+  validResults4h.forEach((e) => {
+    candleStore.set(e.instId, "candle4h", e.data);
+  });
 
   const businessSocket = createSocket({
     name: "business",
@@ -68,6 +99,13 @@ async function main(params) {
           instId: e.instId,
         })),
       });
+      api.send({
+        op: "subscribe",
+        args: coinBaseArr.map((e) => ({
+          channel: "candle4h",
+          instId: e.instId,
+        })),
+      });
     },
     onMessage(raw) {
       const data = JSON.parse(raw);
@@ -75,16 +113,14 @@ async function main(params) {
         console.log("business error", data);
         return;
       }
-      if (data?.arg?.channel != "candle1s" || !data?.data) return;
+      const channel = data?.arg?.channel;
+      if (channel != "candle1m" || !data?.data || channel != "candle4h") return;
 
       const instId = data.arg.instId;
       const confirmed = data.data[0][8];
-
       if (confirmed == 1) {
-        console.log(instId, data.data[0]);
-                // 更新 1m K线
         const newCandle = data.data[0];
-        const candles1m = candleStore.get(instId, "1m");
+        const candles1m = candleStore.get(instId, channel);
 
         if (!candles1m.length) return;
 
@@ -101,8 +137,8 @@ async function main(params) {
           candles1m[candles1m.length - 1] = newCandle;
         }
 
-        candleStore.update(instId, "1m", candles1m);
-        
+        candleStore.update(instId, channel, candles1m);
+        console.log(candleStore.get(instId, channel));
       }
     },
   });
