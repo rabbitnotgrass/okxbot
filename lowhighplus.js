@@ -146,71 +146,7 @@ async function main(params) {
     },
   });
 
-  const lowHighArr = [];
-  for (const coin of coinBaseArr) {
-    const { instId } = coin;
-    const resultItem = {
-      instId,
-      bar: "1m",
-      thresholdPct: 3,
-      flag: 0,
-    };
-    for (const windowSize of WINDOWS) {
-      const data = candleStore.get(instId, "candle1m");
-      const result = checkExtreme(data, windowSize, {
-        thresholdPct: 1,
-        strict: true,
-      });
-
-      const key = `1m${windowSize}`;
-
-      if (!result) {
-        resultItem[key] = null;
-        continue;
-      }
-
-      resultItem[key] = {
-        isHighest: result.isHighest,
-        isLowest: result.isLowest,
-
-        nearHighest: result.nearHighest,
-        nearLowest: result.nearLowest,
-
-        high: result.high,
-        low: result.low,
-
-        prevHigh: result.prevHigh,
-        prevLow: result.prevLow,
-
-        highDistancePct: result.highDistancePct,
-        lowDistancePct: result.lowDistancePct,
-      };
-    }
-    // 汇总所有窗口的信号
-    const signals = WINDOWS.map((w) => resultItem[`1m${w}`]).filter(Boolean);
-
-    const hasHighest = signals.some((r) => r.nearHighest);
-    const hasLowest = signals.some((r) => r.nearLowest);
-
-    if (hasHighest && hasLowest) {
-      resultItem.flag = 2;
-    } else if (hasHighest) {
-      resultItem.flag = 1;
-    } else if (hasLowest) {
-      resultItem.flag = -1;
-    }
-
-    // 只保留至少一个窗口出现极值信号的合约
-    if (resultItem.flag !== 0) {
-      lowHighArr.push(resultItem);
-    }
-  }
-  console.log(lowHighArr);
-  await redis.set("okx:low:high:plus", JSON.stringify(lowHighArr));
-
-  setInterval(() => {
-    // minitask
-  }, 1000 * 60);
+  
 }
 
 const candleStore = {
