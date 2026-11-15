@@ -435,7 +435,9 @@ async function main() {
     // 同时获取1m和4H历史K线
     await Promise.all([
       fetchTimeframe(uniqueCoins, "1m", MAX_CANDLES),
+      fetchTimeframe(uniqueCoins, "15m", MAX_CANDLES),
       fetchTimeframe(uniqueCoins, "4H", MAX_CANDLES),
+
     ]);
 
     console.log(
