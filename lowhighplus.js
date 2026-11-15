@@ -618,7 +618,7 @@ async function main() {
 
       console.log(lowHighArr);
 
-      await redis.set("okx:low:high:1m", JSON.stringify(lowHighArr));
+      await redis.set("okx:lowhigh:1m", JSON.stringify(lowHighArr));
     }, 1000 * 50);
 
     setInterval(
