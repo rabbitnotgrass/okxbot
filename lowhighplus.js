@@ -488,7 +488,7 @@ function checkAllWindows(instId) {
 
   for (const window of WINDOWS) {
     results[window.label] = checkExtreme(allCandles, window.minutes, {
-      thresholdPct: 3,
+      thresholdPct: 1,
       strict: true,
     });
   }
@@ -511,7 +511,7 @@ function checkAll4HWindows(instId) {
 
   for (const window of WINDOWS_4H) {
     results[window.label] = checkExtreme(data, window.minutes, {
-      thresholdPct: 3,
+      thresholdPct: 2,
       strict: true,
     });
   }
