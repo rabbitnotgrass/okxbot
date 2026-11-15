@@ -13,9 +13,7 @@ const limiter = new Bottleneck({
 
 const {
   instrumentsPlus,
-  tickers,
   candles,
-  historyCandles,
   fetchOkxCandles,
 } = require("./okxapis");
 const { createSocket, businessWsUrl } = require("./utils");
