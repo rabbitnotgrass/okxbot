@@ -529,7 +529,7 @@ async function main() {
 
     // 获取所有合约
     let coinBaseArr = await instrumentsPlus();
-    coinBaseArr = coinBaseArr.slice(0, 2);
+    // coinBaseArr = coinBaseArr.slice(0, 2);
 
     if (!Array.isArray(coinBaseArr) || !coinBaseArr.length) {
       throw new Error("未获取到合约列表");
