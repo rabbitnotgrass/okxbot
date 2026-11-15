@@ -23,7 +23,7 @@ const WINDOWS = [30, 60, 120, 300];
 
 async function main(params) {
   let coinBaseArr = await instrumentsPlus();
-  coinBaseArr = coinBaseArr.slice(0, 5);
+  // coinBaseArr = coinBaseArr.filter((e) => e.instId == "ETH-USDT-SWAP");
   const coinMap = new Map(coinBaseArr.map((e) => [e.instId, e]));
 
   // 使用 limiter 轮流调用 candles 和 fetchOkxCandles 获取所有合约的 1m K线
@@ -148,7 +148,7 @@ async function main(params) {
     },
   });
 
-   const lowHighArr = [];
+  const lowHighArr = [];
   for (const coin of coinBaseArr) {
     const { instId } = coin;
     const resultItem = {
@@ -160,7 +160,7 @@ async function main(params) {
     for (const windowSize of WINDOWS) {
       const data = candleStore.get(instId, "candle1m");
       const result = checkExtreme(data, windowSize, {
-        thresholdPct: 3,
+        thresholdPct: 1,
         strict: true,
       });
 
@@ -187,15 +187,12 @@ async function main(params) {
         highDistancePct: result.highDistancePct,
         lowDistancePct: result.lowDistancePct,
       };
-
     }
     // 汇总所有窗口的信号
-    const signals = WINDOWS
-      .map(w => resultItem[`1m${w}`])
-      .filter(Boolean);
+    const signals = WINDOWS.map((w) => resultItem[`1m${w}`]).filter(Boolean);
 
-    const hasHighest = signals.some(r => r.nearHighest);
-    const hasLowest = signals.some(r => r.nearLowest);
+    const hasHighest = signals.some((r) => r.nearHighest);
+    const hasLowest = signals.some((r) => r.nearLowest);
 
     if (hasHighest && hasLowest) {
       resultItem.flag = 2;
@@ -210,7 +207,7 @@ async function main(params) {
       lowHighArr.push(resultItem);
     }
   }
-  console.log(lowHighArr)
+  console.log(lowHighArr);
   await redis.set("okx:low:high:plus", JSON.stringify(lowHighArr));
 
   setInterval(() => {

@@ -654,7 +654,7 @@
   // ======================================================================
   //                          左下角面板：新高 / 新低
   // ======================================================================
-  const LOWHIGH_KEY = "okx:lowhigh";
+  const LOWHIGH_KEY = "okx:low:high:plus";
   const WINDOW_KEYS = [
     "1m376",
     "1m328",
@@ -942,12 +942,13 @@
       statusEl.textContent = "加载中...";
       try {
         const raw = await upstashGet(LOWHIGH_KEY);
-        console.log(JSON.stringify(raw));
         let list = [];
         if (raw) {
           const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
           list = Array.isArray(parsed) ? parsed : [];
         }
+        list = convertToLegacy(list);
+        console.log(list);
         render(sortItems(list));
         statusEl.textContent = "更新于 " + new Date().toLocaleTimeString();
       } catch (err) {
@@ -961,6 +962,68 @@
 
     refreshBtn.addEventListener("click", refresh);
     refresh(); // 页面加载后自动拉取一次
+  }
+
+  function convertToLegacy(list) {
+    const result = [];
+
+    let highestCount = 0;
+    let lowestCount = 0;
+
+    for (const item of list) {
+      const base = {
+        instId: item.instId,
+      };
+
+      const highestItem = {
+        ...base,
+        flag: 1,
+      };
+
+      const lowestItem = {
+        ...base,
+        flag: -1,
+      };
+
+      let hasHighest = false;
+      let hasLowest = false;
+
+      for (const key of Object.keys(item)) {
+        if (!/^1m\d+$/.test(key)) continue;
+
+        const v = item[key];
+
+        const highest = !!(v && (v.isHighest || v.nearHighest));
+
+        const lowest = !!(v && (v.isLowest || v.nearLowest));
+
+        highestItem[key] = highest ? 1 : 0;
+        lowestItem[key] = lowest ? -1 : 0;
+
+        if (highest) hasHighest = true;
+        if (lowest) hasLowest = true;
+      }
+
+      // 最高方向单独统计
+      if (hasHighest) {
+        result.push(highestItem);
+        highestCount++;
+      }
+
+      // 最低方向单独统计
+      if (hasLowest) {
+        result.push(lowestItem);
+        lowestCount++;
+      }
+    }
+
+    console.log("极值统计:", {
+      total: result.length,
+      highestCount,
+      lowestCount,
+    });
+
+    return result;
   }
 
   function createPosPanel() {
@@ -1086,7 +1149,11 @@
         const list = (await accountPositions()) || [];
         console.log("原始持仓数据:", positionQueues);
         list.forEach((p) => {
-          p.positionCheck = positionQueues.get(p.instId)?.lastTriggeredDirection == "low-to-high" ? "🟩" : "🟥";
+          p.positionCheck =
+            positionQueues.get(p.instId)?.lastTriggeredDirection ==
+            "low-to-high"
+              ? "🟩"
+              : "🟥";
         });
         render(list);
         setStatus("更新于 " + new Date().toLocaleTimeString());
@@ -1098,56 +1165,56 @@
       }
     }
 
-tbody.addEventListener("click", async (e) => {
-  // 找到当前点击的持仓行
-  const tr = e.target.closest("tr[data-key]");
-  if (!tr || !tbody.contains(tr)) return;
+    tbody.addEventListener("click", async (e) => {
+      // 找到当前点击的持仓行
+      const tr = e.target.closest("tr[data-key]");
+      if (!tr || !tbody.contains(tr)) return;
 
-  const p = posMap.get(tr.dataset.key);
-  if (!p) return;
+      const p = posMap.get(tr.dataset.key);
+      if (!p) return;
 
-  console.log("当前持仓", p);
+      console.log("当前持仓", p);
 
-  // =========================
-  // 1. 点击平仓按钮
-  // =========================
-  const closeBtn = e.target.closest(".pos-close");
+      // =========================
+      // 1. 点击平仓按钮
+      // =========================
+      const closeBtn = e.target.closest(".pos-close");
 
-  if (closeBtn) {
-    closeBtn.disabled = true;
+      if (closeBtn) {
+        closeBtn.disabled = true;
 
-    try {
-      const info = {
-        instId: p.instId,
-        tdMode: "isolated",
-        side: isLong(p) ? "sell" : "buy",
-        ordType: "limit",
-        sz: Math.abs(Number(p.pos)),
-      };
+        try {
+          const info = {
+            instId: p.instId,
+            tdMode: "isolated",
+            side: isLong(p) ? "sell" : "buy",
+            ordType: "limit",
+            sz: Math.abs(Number(p.pos)),
+          };
 
-      console.log("平仓信息", info);
+          console.log("平仓信息", info);
 
-      await quickLimitOrder(p.instId, info.side);
+          await quickLimitOrder(p.instId, info.side);
 
-      setStatus(`已提交平仓单 ${p.instId}`, "ok");
+          setStatus(`已提交平仓单 ${p.instId}`, "ok");
 
-      await refresh();
-    } catch (err) {
-      console.error("平仓失败:", err);
-      setStatus(`平仓失败 ${p.instId}: ${err.message || err}`, "err");
-      closeBtn.disabled = false;
-    }
+          await refresh();
+        } catch (err) {
+          console.error("平仓失败:", err);
+          setStatus(`平仓失败 ${p.instId}: ${err.message || err}`, "err");
+          closeBtn.disabled = false;
+        }
 
-    return;
-  }
+        return;
+      }
 
-  // =========================
-  // 2. 点击切换按钮，或者持仓行
-  // =========================
-  console.log("切换合约:", p.instId);
+      // =========================
+      // 2. 点击切换按钮，或者持仓行
+      // =========================
+      console.log("切换合约:", p.instId);
 
-  instIdNavigate(p.instId);
-});
+      instIdNavigate(p.instId);
+    });
 
     refreshBtn.addEventListener("click", refresh);
     refresh();
@@ -1274,8 +1341,7 @@ tbody.addEventListener("click", async (e) => {
         }
         return;
       }
-instIdNavigate(instId);
-
+      instIdNavigate(instId);
     });
 
     refreshBtn.addEventListener("click", refresh);
@@ -1327,8 +1393,8 @@ instIdNavigate(instId);
         const channel = data.arg?.channel;
         if (channel == "positions") {
           for (const position of data.data) {
-            if(position.pos == 0) {
-              console.log(position)
+            if (position.pos == 0) {
+              console.log(position);
               positionQueues.delete(position.instId);
               continue;
             }
@@ -1352,7 +1418,7 @@ instIdNavigate(instId);
           instInfo.webTextContent = instId.split("-")[0] + "USDT 永续";
         }
         instruments = data;
-        coinMap = new Map(instruments.map((coin) => [coin.instId, coin]))
+        coinMap = new Map(instruments.map((coin) => [coin.instId, coin]));
         console.log("instruments", instruments);
       })
       .catch((err) => {
