@@ -3,6 +3,11 @@ const WebSocket = require("ws");
 const sha256 = require("crypto-js/hmac-sha256");
 const Base64 = require("crypto-js/enc-base64");
 
+
+const publicWsUrl = "wss://ws.okx.com/ws/v5/public";
+const privateWsUrl = "wss://ws.okx.com/ws/v5/private";
+const businessWsUrl = "wss://ws.okx.com/ws/v5/business";
+
 /**
  * 通用 WebSocket 管理器
  *
@@ -256,4 +261,4 @@ function createLoginMessage(timestamp, apiKey, passphrase, secretKey) {
   };
 }
 
-module.exports = {createSocket, createLoginMessage};
+module.exports = {createSocket, createLoginMessage, publicWsUrl, privateWsUrl, businessWsUrl};
