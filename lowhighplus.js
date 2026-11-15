@@ -2,6 +2,7 @@
 require("dotenv").config();
 const { Redis } = require("@upstash/redis");
 const redis = Redis.fromEnv();
+const { CustomEvent } = require("node:events");
 
 const {
   instrumentsPlus,
