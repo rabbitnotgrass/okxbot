@@ -36,8 +36,8 @@ const TIMEFRAME_MS = {
   "15m": 15 * 60 * 1000,
 };
 const MAX_CANDLES = 300;
-const THRESHOLD_PCT_1M = 0.5;
-const THRESHOLD_PCT_4H = 2;
+const THRESHOLD_PCT_1M = 0.3;
+const THRESHOLD_PCT_4H = 1;
 
 // ============================================================
 // API 限流
@@ -554,6 +554,8 @@ async function main() {
     console.log(new Date(), `历史K线初始化完成，共 ${candleStore.size} 个合约`);
 
     setInterval(async () => {
+      console.log(new Date(), "开始检查1m窗口");
+
       const lowHighArr = [];
 
       for (const coin of uniqueCoins) {
@@ -625,6 +627,8 @@ async function main() {
 
     setInterval(
       async () => {
+        console.log(new Date(), "开始检查4H窗口");
+
         const lowHighArr = [];
 
         for (const coin of uniqueCoins) {
