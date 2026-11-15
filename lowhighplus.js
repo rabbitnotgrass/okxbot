@@ -36,6 +36,8 @@ const TIMEFRAME_MS = {
   "15m": 15 * 60 * 1000,
 };
 const MAX_CANDLES = 300;
+const THRESHOLD_PCT_1M = 0.5;
+const THRESHOLD_PCT_4H = 2;
 
 // ============================================================
 // API 限流
@@ -488,7 +490,7 @@ function checkAllWindows(instId) {
 
   for (const window of WINDOWS) {
     results[window.label] = checkExtreme(allCandles, window.minutes, {
-      thresholdPct: 1,
+      thresholdPct: THRESHOLD_PCT_1M,
       strict: true,
     });
   }
@@ -511,7 +513,7 @@ function checkAll4HWindows(instId) {
 
   for (const window of WINDOWS_4H) {
     results[window.label] = checkExtreme(data, window.minutes, {
-      thresholdPct: 2,
+      thresholdPct: THRESHOLD_PCT_4H,
       strict: true,
     });
   }
