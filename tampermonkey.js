@@ -942,6 +942,7 @@
       statusEl.textContent = "加载中...";
       try {
         const raw = await upstashGet(LOWHIGH_KEY);
+        console.log(JSON.stringify(raw));
         let list = [];
         if (raw) {
           const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
