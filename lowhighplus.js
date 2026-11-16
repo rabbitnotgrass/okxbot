@@ -39,7 +39,7 @@ const MAX_CANDLES = 300;
 const THRESHOLD_PCT_1M = 0.3;
 const THRESHOLD_PCT_4H = 1;
 
-const MIN_VOLATILITY_PCT = 0.5;
+const MIN_VOLATILITY_PCT = 1.5;
 const VOLATILITY_CANDLE_COUNT = 6;
 
 // ============================================================
