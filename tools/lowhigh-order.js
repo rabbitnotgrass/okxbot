@@ -15,7 +15,7 @@ const publicWsUrl = "wss://ws.okx.com/ws/v5/public";
 async function main() {
   const lowhighObj = await redis.hgetall(process.env.OKXLOWHIGH);
 
-  const lowhighArr = Object.entries(lowhighObj || {}).map(([instId, value]) => {
+  let lowhighArr = Object.entries(lowhighObj || {}).map(([instId, value]) => {
     const data = typeof value === "string" ? JSON.parse(value) : value;
 
     return {
@@ -35,7 +35,7 @@ async function main() {
     url: publicWsUrl,
     onOpen(api) {
       const args = [];
-      lowhighArr.forEach((e) => {
+      coinBaseArr.forEach((e) => {
         args.push({ channel: "mark-price", instId: e.instId });
       });
       api.send({ op: "subscribe", args });
@@ -124,6 +124,19 @@ async function main() {
       }
     },
   });
+
+  setInterval(async () => {
+    const lowhighObj = await redis.hgetall(process.env.OKXLOWHIGH);
+    lowhighArr = Object.entries(lowhighObj || {}).map(([instId, value]) => {
+    const data = typeof value === "string" ? JSON.parse(value) : value;
+
+    return {
+      instId,
+      side: data.side,
+      price: Number(data.price),
+    };
+  });
+  }, 1000 * 60);
 }
 
 main();
