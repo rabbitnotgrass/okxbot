@@ -589,6 +589,7 @@ async function main() {
         candles4h,
         VOLATILITY_CANDLE_COUNT,
       );
+      console.log(coin.instId, volatilityPct);
 
       // 数据不足时暂时不纳入分析
       if (volatilityPct === null) {
