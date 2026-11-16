@@ -1460,8 +1460,12 @@
           "+inf",
         );
         list.sort((a, b) => b.score - a.score); // 最新的在最上面
+        
         console.log(list)
-        // let hasNewPin = list.find(e => )
+        let hasNewPin = list.find(e => Date.now() - e.score < 1000 * 4);
+        if(hasNewPin) {
+          audio.play();
+        }
         render(list);
         setStatus("更新于 " + new Date().toLocaleTimeString());
       } catch (err) {

@@ -1,3 +1,4 @@
+// 自动追最高最低
 require("dotenv").config();
 const WebSocket = require("ws");
 const { Redis } = require("@upstash/redis");
