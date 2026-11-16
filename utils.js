@@ -261,4 +261,24 @@ function createLoginMessage(timestamp, apiKey, passphrase, secretKey) {
   };
 }
 
-module.exports = {createSocket, createLoginMessage, publicWsUrl, privateWsUrl, businessWsUrl};
+function getPositionBar(createTime, now = Date.now()) {
+  const start = Number(createTime);
+  const startMs = start < 1e12 ? start * 1000 : start;
+  const elapsed = Math.max(0, now - startMs);
+
+  const bars = [
+    { bar: "1m", ms: 60_000 },
+    { bar: "5m", ms: 300_000 },
+    { bar: "15m", ms: 900_000 },
+    { bar: "1H", ms: 3_600_000 },
+    { bar: "4H", ms: 14_400_000 },
+    { bar: "1D", ms: 86_400_000 },
+  ];
+
+  // 优先选择能将K线数量控制在200根以内的最小周期
+  const selected = bars.find(item => elapsed / item.ms <= 200);
+
+  return selected || bars[bars.length - 1];
+}
+
+module.exports = {createSocket, createLoginMessage, publicWsUrl, privateWsUrl, businessWsUrl, getPositionBar};

@@ -73,7 +73,7 @@ async function main() {
   for (const ids of batches) {
     const data = await callWithRetry(
       acquireGet,
-      () => accountLeverageInfo(ids.join(","), MGN_MODE),
+      () => accountLeverageInfo(ids.join(","), "accountA"),
       `get leverage [${ids[0]}...]`,
     );
     checked += ids.length;

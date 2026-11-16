@@ -334,9 +334,6 @@
     return api;
   }
 
-  /**
-   * OKX 签名
-   */
   function signMessage(timestamp, method, requestPath, body, secretKey) {
     const message = timestamp + method + requestPath + body;
 
@@ -345,9 +342,100 @@
     );
   }
 
-  /**
-   * 创建 OKX 登录消息
-   */
+  function getPositionBar(createTime, now = Date.now()) {
+    const start = Number(createTime);
+    const startMs = start < 1e12 ? start * 1000 : start;
+    const elapsed = Math.max(0, now - startMs);
+
+    const bars = [
+      { bar: "1m", ms: 60_000 },
+      { bar: "5m", ms: 300_000 },
+      { bar: "15m", ms: 900_000 },
+      { bar: "1H", ms: 3_600_000 },
+      { bar: "4H", ms: 14_400_000 },
+      { bar: "1D", ms: 86_400_000 },
+    ];
+
+    // 优先选择能将K线数量控制在200根以内的最小周期
+    const selected = bars.find((item) => elapsed / item.ms <= 300);
+
+    return selected || bars[bars.length - 1];
+  }
+
+  function calculateKlineHighLow(data) {
+    if (!Array.isArray(data) || data.length === 0) {
+      return {
+        highest: null,
+        lowest: null,
+      };
+    }
+
+    let highest = null;
+    let lowest = null;
+
+    for (const item of data) {
+      if (!Array.isArray(item) || item.length < 5) continue;
+
+      const timestamp = Number(item[0]);
+      const high = Number(item[2]);
+      const low = Number(item[3]);
+
+      if (
+        !Number.isFinite(timestamp) ||
+        !Number.isFinite(high) ||
+        !Number.isFinite(low)
+      ) {
+        continue;
+      }
+
+      if (!highest || high > highest.price) {
+        highest = {
+          price: high,
+          timestamp,
+          time: new Date(timestamp).toLocaleString("zh-CN"),
+        };
+      }
+
+      if (!lowest || low < lowest.price) {
+        lowest = {
+          price: low,
+          timestamp,
+          time: new Date(timestamp).toLocaleString("zh-CN"),
+        };
+      }
+    }
+
+    return {
+      highest,
+      lowest,
+    };
+  }
+
+  function formatTimeDiff(startTime, endTime = Date.now()) {
+    let diff = Math.abs(Number(endTime) - Number(startTime));
+
+    if (!Number.isFinite(diff)) return null;
+
+    const days = Math.floor(diff / 86400000);
+    diff %= 86400000;
+
+    const hours = Math.floor(diff / 3600000);
+    diff %= 3600000;
+
+    const minutes = Math.floor(diff / 60000);
+    diff %= 60000;
+
+    const seconds = Math.floor(diff / 1000);
+
+    const result = [];
+
+    if (days) result.push(`${days}天`);
+    if (hours) result.push(`${hours}时`);
+    if (minutes) result.push(`${minutes}分`);
+    if (seconds) result.push(`${seconds}秒`);
+
+    return result.length ? result.slice(0, 2).join("") : "不足1秒";
+  }
   function createLoginMessage(timestamp, apiKey, passphrase, secretKey) {
     const method = "GET";
     const requestPath = "/users/self/verify";
@@ -436,10 +524,24 @@
     limit = 300,
   ) {
     let resp = await fetch(
-      `${okxApiUrlBase}/market/candles?instId=${instId}&bar=${bar}&limit=${limit}&after=1794242400000`,
+      `${okxApiUrlBase}/market/candles?instId=${instId}&bar=${bar}&limit=${limit}`,
     );
     let jsonResp = await resp.json();
     console.log("candles", jsonResp);
+    return jsonResp.data;
+  };
+
+  const historyCandles = async function historyCandles(
+    instId = "ETH-USDT-SWAP",
+    bar = "1m",
+    limit = 300,
+    before = Date.now() - 1000 * 60 * 60,
+  ) {
+    let resp = await fetch(
+      `${okxApiUrlBase}/market/history-candles?instId=${instId}&bar=${bar}&limit=${limit}&before=${before}`,
+    );
+    let jsonResp = await resp.json();
+    console.log("history candles", jsonResp);
     return jsonResp.data;
   };
 
@@ -649,22 +751,14 @@
     marketTickers,
     candles,
     createSocket,
+    historyCandles,
   };
 
   // ======================================================================
   //                          左下角面板：新高 / 新低
   // ======================================================================
   const LOWHIGH_KEY = "okx:lowhigh:1m";
-  const WINDOW_KEYS = [
-    "24h",
-    "12h",
-    "6h",
-    "4h",
-    "2h",
-    "1h",
-    "40m",
-    "20m",
-  ]; // 优先级：从高到低
+  const WINDOW_KEYS = ["24h", "12h", "6h", "4h", "2h", "1h", "40m", "20m"]; // 优先级：从高到低
 
   /**
    * 排序：1m300 → 1m120 → 1m60 → 1m30 依次比较，
@@ -782,7 +876,7 @@
       css.replaceAll("#lh-panel", "#pos-panel") +
       css.replaceAll("#lh-panel", "#pin-panel") +
       `
-  #pos-panel { left: auto; right: 16px; width: 640px; }
+  #pos-panel { left: auto; right: 16px; width: 840px; }
   #pos-panel .lh-status { max-width: 460px; }
   #pin-panel { left: auto; right: 16px; bottom: auto; top: 16px; width: 420px; }
   #pin-panel .lh-status { max-width: 260px; }
@@ -815,16 +909,16 @@
   async function quickLimitOrder(instId, side) {
     const inst = coinMap.get(instId);
     if (!inst) return console.error("未找到合约:", instId);
-    const ticker = (await marketTicker(instId))?.[0];
-    const px = side === "buy" ? ticker?.bidPx : ticker?.askPx; // 买一 / 卖一
-    if (!px) throw new Error("获取买一/卖一价失败");
+    // const ticker = (await marketTicker(instId))?.[0];
+    // const px = side === "buy" ? ticker?.bidPx : ticker?.askPx; // 买一 / 卖一
+    // if (!px) throw new Error("获取买一/卖一价失败");
 
     const clOrdId = `${instId.replaceAll("-", "")}`;
     const sz = inst.minSz;
     const info = {
       instId,
       side,
-      px,
+      
       sz,
       ordType: "optimal_limit_ioc",
       tdMode: "isolated",
@@ -937,7 +1031,7 @@
       statusEl.textContent = "加载中...";
       try {
         const raw = await upstashGet(LOWHIGH_KEY);
-        console.log(raw)
+        console.log(raw);
         let list = [];
         if (raw) {
           const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
@@ -1036,15 +1130,16 @@
 
   <div class="pos-toolbar">
     <button class="lh-btn ghost pos-tool-btn" data-action="btn1">播放</button>
-    <button class="lh-btn ghost pos-tool-btn" data-action="btn2">按钮2</button>
-    <button class="lh-btn ghost pos-tool-btn" data-action="btn3">按钮3</button>
+    <button class="lh-btn ghost pos-tool-btn" data-action="btn2">复制跳转</button>
+    <button class="lh-btn ghost pos-tool-btn" data-action="btn3">买</button>
+    <button class="lh-btn ghost pos-tool-btn" data-action="btn4">卖</button>
     <button class="lh-btn lh-refresh">刷新</button>
   </div>
 </div>
       <div class="lh-wrap">
         <table>
           <thead><tr>
-            <th>合约</th><th>方向</th><th>张数</th><th>开仓价</th><th>标记价</th>
+            <th>合约</th><th>方向</th><th>开仓</th><th>最高</th><th>最低</th>
             <th>未实现盈亏</th><th>状态</th><th>操作</th>
           </tr></thead>
           <tbody></tbody>
@@ -1074,10 +1169,22 @@
           audio.play();
           break;
         case "btn2":
-          console.log("执行按钮2操作");
+          navigator.clipboard.readText().then(text => {
+            console.log(text)
+            instIdNavigate(text)
+          })
+
           break;
         case "btn3":
-          console.log("执行按钮3操作");
+          const instId = window.location.pathname
+  .split("/")
+  .pop()
+  .toUpperCase();
+  quickLimitOrder(instId, "buy")
+          break;
+        case "btn4":
+          
+          quickLimitOrder(instId, "sell")
           break;
         default:
           console.log("未知按钮操作", action);
@@ -1125,9 +1232,9 @@
           <tr data-key="${escapeHtml(key)}">
             <td class="lh-inst">${escapeHtml(base)}<small></small></td>
             <td><span class="lh-tag ${isLong(p) ? "lh-up" : "lh-down"}">${isLong(p) ? "多" : "空"}</span></td>
-            <td>${escapeHtml(Math.abs(Number(p.pos)))}</td>
-            <td>${escapeHtml(p.avgPx)}</td>
-            <td>${escapeHtml(p.markPx)}</td>
+            <td>${escapeHtml(p.cTimeToNow)}</td>
+            <td>${escapeHtml(p.highest.timeToNow)}（${p.highest.radio}%）</td>
+            <td>${escapeHtml(p.lowest.timeToNow)}（${p.lowest.radio}%）</td>
             <td><span class="lh-tag ${cls}">${upl.toFixed(4)} (${ratio}%)</span></td>
             <td>${escapeHtml(p.positionCheck)}x</td>
             <td>
@@ -1144,13 +1251,59 @@
       try {
         const list = (await accountPositions()) || [];
         console.log("原始持仓数据:", positionQueues);
-        list.forEach((p) => {
+        for (const p of list) {
+          let { bar } = getPositionBar(p.cTime);
+          let historyCandlesData = await historyCandles(
+            p.instId,
+            bar,
+            300,
+            p.cTime,
+          );
+          
+
+          let { highest, lowest } = calculateKlineHighLow(historyCandlesData);
+          console.log(highest, lowest)
+          if (p.pos < 0) {
+            [highest, lowest] = [lowest, highest];
+            highest.radio = (
+              ((Number(p.avgPx) - Number(highest.price) ) / Number(p.avgPx)) *
+              p.lever *
+              100
+            ).toFixed(0);
+            lowest.radio = (
+              (( Number(p.avgPx) - Number(lowest.price) ) / Number(p.avgPx)) *
+              p.lever *
+              100 
+            ).toFixed(0);
+          } else {
+            highest.radio = (
+              ((Number(highest.price) - Number(p.avgPx)) / Number(p.avgPx)) *
+              p.lever *
+              100
+            ).toFixed(0);
+            lowest.radio = (
+              ((   Number(lowest.price) - Number(p.avgPx)) / Number(p.avgPx)) *
+              p.lever *
+              100 
+            ).toFixed(0);
+          }
+        
+
+          highest.timeToNow = formatTimeDiff(p.cTime, highest.timestamp);
+          lowest.timeToNow = formatTimeDiff(p.cTime, lowest.timestamp);
+
+          console.log("最高:", highest);
+          console.log("最低:", lowest);
+          p.highest = highest;
+          p.lowest = lowest;
+          p.cTimeToNow = formatTimeDiff(p.cTime);
           p.positionCheck =
             positionQueues.get(p.instId)?.lastTriggeredDirection ==
             "low-to-high"
               ? "🟩"
               : "🟥";
-        });
+        }
+
         render(list);
         setStatus("更新于 " + new Date().toLocaleTimeString());
       } catch (err) {
@@ -1307,6 +1460,8 @@
           "+inf",
         );
         list.sort((a, b) => b.score - a.score); // 最新的在最上面
+        console.log(list)
+        // let hasNewPin = list.find(e => )
         render(list);
         setStatus("更新于 " + new Date().toLocaleTimeString());
       } catch (err) {

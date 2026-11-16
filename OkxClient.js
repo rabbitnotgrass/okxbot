@@ -1,61 +1,51 @@
+
 const axios = require("axios");
 
 class HttpClient {
   constructor(baseURL, apiKey, passphrase) {
     this.client = axios.create({
       baseURL,
-      timeout: 10000, // 设置默认超时时间为10秒
+      timeout: 10000,
       headers: {
         "Content-Type": "application/json",
       },
     });
 
-    // 添加请求拦截器
     this.client.interceptors.request.use(
-      (config) => {
-        // 可以在这里对请求进行处理，比如添加 token 等
-        return config;
-      },
-      (error) => {
-        // 对请求错误做些什么
-        return Promise.reject(error);
-      }
+      (config) => config,
+      (error) => Promise.reject(error)
     );
 
-    // 添加响应拦截器
     this.client.interceptors.response.use(
-      (response) => {
-        // 对响应数据做些什么
-        return response.data;
-      },
-      (error) => {
-        // 对响应错误做些什么
-        return Promise.reject(error);
-      }
+      (response) => response.data,
+      (error) => Promise.reject(error)
     );
+
     this.apiKey = apiKey;
     this.passphrase = passphrase;
   }
 
-  // GET 请求
-  async get(url, params) {
+  async get(url, customHeaders = {}) {
     try {
       const response = await this.client.get(url, {
         headers: {
           "OK-ACCESS-KEY": this.apiKey,
           "OK-ACCESS-PASSPHRASE": this.passphrase,
           "Content-Type": "application/json",
-          ...params,
+          ...customHeaders,
         },
       });
+
       return response.data;
     } catch (error) {
-      console.error(`http client get, url: ${url}, messge: ${error.message}`);
+      console.error(
+        `[OKX GET] ${url}: ${error.message}`
+      );
+      throw error;
     }
   }
 
-  // POST 请求
-  async post(url, data, customHeaders) {
+  async post(url, data, customHeaders = {}) {
     try {
       const response = await this.client.post(url, data, {
         headers: {
@@ -65,17 +55,68 @@ class HttpClient {
           ...customHeaders,
         },
       });
+
       return response.data;
     } catch (error) {
-      console.error(`http client post, url: ${url}, messge: ${error.message}`);
+      console.error(
+        `[OKX POST] ${url}: ${error.message}`
+      );
+      throw error;
     }
   }
 }
 
-const OkxClient = new HttpClient(
-  "https://www.okx.com/api/v5",
-  process.env.APIKEY,
-  process.env.PASSPHRASE
-);
+const clients = new Map();
 
-module.exports = OkxClient;
+function getOkxClient(accountId = "default") {
+  if (
+    typeof accountId !== "string" ||
+    !/^[a-zA-Z0-9_-]+$/.test(accountId)
+  ) {
+    throw new Error(`Invalid OKX accountId: ${accountId}`);
+  }
+
+  if (clients.has(accountId)) {
+    return clients.get(accountId);
+  }
+
+  // default 使用原来的环境变量
+  // 其他账号使用 OKX_账号标识_APIKEY 等环境变量
+  const prefix =
+    accountId === "default"
+      ? ""
+      : `OKX_${accountId.toUpperCase()}_`;
+
+  const config = {
+    apiKey: process.env[`${prefix}APIKEY`],
+    secretKey: process.env[`${prefix}SECRETKEY`],
+    passphrase: process.env[`${prefix}PASSPHRASE`],
+  };
+
+  if (
+    !config.apiKey ||
+    !config.secretKey ||
+    !config.passphrase
+  ) {
+    throw new Error(
+      `OKX account credentials incomplete: ${accountId}`
+    );
+  }
+
+  const client = new HttpClient(
+    process.env.OKX_BASE_URL || "https://www.okx.com/api/v5",
+    config.apiKey,
+    config.passphrase
+  );
+
+  const result = {
+    client,
+    secretKey: config.secretKey,
+  };
+
+  clients.set(accountId, result);
+
+  return result;
+}
+
+module.exports = getOkxClient;

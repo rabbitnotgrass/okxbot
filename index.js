@@ -256,7 +256,6 @@ async function executePinOrder(
   const info = {
     instId,
     side: pinSide,
-    px: coinObj.tickSz,
     sz: coinObj.minSz,
     ordType: "optimal_limit_ioc",
     tdMode: "isolated",
