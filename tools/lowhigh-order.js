@@ -65,12 +65,13 @@ async function main() {
       };
       if (channel == "mark-price") {
         coinObj.markPx = data.data[0].markPx;
-        coinObj.close20 = coinObj.markPx * 0.2/coinObj.lever;
-        coinObj.close100 = coinObj.markPx/coinObj.lever;
+
         if (
           lowhighItem.side == "buy" &&
           Number(coinObj.markPx) <= lowhighItem.price
         ) {
+                  coinObj.close20 = coinObj.markPx * 0.2/coinObj.lever;
+        coinObj.close100 = coinObj.markPx/coinObj.lever;
           console.log("buy low price", lowhighItem, coinObj.markPx);
           info.clOrdId = `${coinObj.clOrdIdPrefix}low${lowhighItem.side}`;
           info.px = (Number(coinObj.markPx) - coinObj.close20).toFixed(
@@ -96,6 +97,8 @@ async function main() {
           lowhighItem.side == "sell" &&
           Number(coinObj.markPx) >= lowhighItem.price
         ) {
+                  coinObj.close20 = coinObj.markPx * 0.2/coinObj.lever;
+        coinObj.close100 = coinObj.markPx/coinObj.lever;
           // 下单处理
           info.clOrdId = `${coinObj.clOrdIdPrefix}high${lowhighItem.side}`;
           info.px = (Number(coinObj.markPx) + coinObj.close20).toFixed(

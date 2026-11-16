@@ -422,6 +422,7 @@ async function main() {
       const confirmed = data.data[0][8];
 
       if (cha > coinObj.close20 && confirmed == 1) {
+        coinObj.close20 = close * 0.2 / coinObj.lever;
         const pinSide = getPinSide(open, high, low, close);
         console.log(open, high, low, close, cha, coinObj.close20)
         console.log('有插针哦', pinSide, coinObj.instId)
