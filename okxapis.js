@@ -380,6 +380,7 @@ async function cancelBatchOrders(
 }
 
 // 查看持仓 https://www.okx.com/docs-v5/zh/#trading-account-rest-api-get-positions
+// 强平价格 liqPx
 async function positions(instId, accountId = "default") {
   const instIdParams = instId ? `?instId=${instId}` : "";
   const apiUrl = `/account/positions${instIdParams}`;

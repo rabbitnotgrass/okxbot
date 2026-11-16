@@ -2,95 +2,13 @@
 require("dotenv").config();
 const WebSocket = require("ws");
 const { Redis } = require("@upstash/redis");
+const {createSocket} = require("../utils");
 
 const {
   instrumentsPlus,
-  accountLeverageInfo,
-  setLeverage,
   order,
 } = require("../okxapis");
-const HEARTBEAT_MS = 20000; // N，必须小于 30s
-const PIN_COOLDOWN_SECONDS = 300; // 5分钟
 const redis = Redis.fromEnv();
-
-function createSocket({ name, url, onOpen, onMessage }) {
-  let sock = null;
-  let pingTimer = null;
-  let pongTimer = null;
-  let reconnectTimer = null;
-  let retry = 0;
-
-  const api = {
-    send(payload) {
-      if (!sock || sock.readyState !== WebSocket.OPEN) {
-        console.log(`${name} socket not open, drop message`);
-        return false;
-      }
-      sock.send(
-        typeof payload === "string" ? payload : JSON.stringify(payload),
-      );
-      return true;
-    },
-  };
-
-  function clearHeartbeat() {
-    clearTimeout(pingTimer);
-    clearTimeout(pongTimer);
-  }
-
-  function connect() {
-    const socket = new WebSocket(url);
-    sock = socket;
-
-    function resetHeartbeat() {
-      clearHeartbeat();
-      pingTimer = setTimeout(() => {
-        if (socket.readyState !== WebSocket.OPEN) return;
-        socket.send("ping");
-        pongTimer = setTimeout(() => {
-          console.log(`${name} socket pong timeout, reconnecting...`);
-          socket.terminate(); // 触发 close 事件，走重连逻辑
-        }, HEARTBEAT_MS);
-      }, HEARTBEAT_MS);
-    }
-
-    socket.onopen = function () {
-      console.log(`${name} socket is connected.`);
-      retry = 0;
-      resetHeartbeat();
-      onOpen(api);
-    };
-
-    socket.onmessage = function (event) {
-      resetHeartbeat();
-      if (!event.data || event.data === "pong") return;
-      try {
-        onMessage(event.data, api);
-      } catch (err) {
-        console.log(`${name} socket onMessage error`, err);
-      }
-    };
-
-    socket.onerror = function (err) {
-      console.log(`${name} socket error`, err.message || err);
-    };
-
-    socket.onclose = function (event) {
-      clearHeartbeat();
-      if (sock !== socket) return; // 已被新连接取代
-      const delay = Math.min(1000 * 2 ** retry, 10000);
-      retry++;
-      console.log(
-        `${name} socket closed (${event.code}), reconnect in ${delay}ms`,
-      );
-      clearTimeout(reconnectTimer);
-      reconnectTimer = setTimeout(connect, delay);
-    };
-  }
-
-  connect();
-  return api;
-}
 
 let publicSocket;
 const publicWsUrl = "wss://ws.okx.com/ws/v5/public";
@@ -120,8 +38,6 @@ async function main() {
       const args = [];
       lowhighArr.forEach((e) => {
         args.push({ channel: "mark-price", instId: e.instId });
-        // args.push({ channel: "tickers", instId: e.instId });
-        // args.push({ channel: "funding-rate", instId: e.instId });
       });
       api.send({ op: "subscribe", args });
     },
@@ -143,21 +59,27 @@ async function main() {
       const info = {
         instId: lowhighItem.instId,
         side: lowhighItem.side,
-        // px: coinObj.tickSz,
         sz: coinObj.minSz,
         ordType: "limit",
         tdMode: "isolated",
       };
       if (channel == "mark-price") {
         coinObj.markPx = data.data[0].markPx;
+        coinObj.close20 = coinObj.markPx * 0.2/coinObj.lever;
+        coinObj.close100 = coinObj.markPx/coinObj.lever;
         if (
           lowhighItem.side == "buy" &&
           Number(coinObj.markPx) <= lowhighItem.price
         ) {
           console.log("buy low price", lowhighItem, coinObj.markPx);
+          info.clOrdId = `${coinObj.clOrdIdPrefix}low${lowhighItem.side}`;
+          info.px = (Number(coinObj.markPx) - coinObj.close20).toFixed(
+            coinObj.dp,
+          );
+          order(info, "accountA");
           lowhighItem.price = (
-            Number(coinObj.markPx) -
-            coinObj.close100 * 2
+            info.px -
+            coinObj.close100
           ).toFixed(coinObj.dp);
           redis.hset(process.env.OKXLOWHIGH, {
             [lowhighItem.instId]: JSON.stringify({
@@ -166,20 +88,22 @@ async function main() {
             }),
           });
           // 下单处理
-          info.clOrdId = `${coinObj.clOrdIdPrefix}low${lowhighItem.side}`;
-          info.px = (Number(coinObj.markPx) - coinObj.close20).toFixed(
-            coinObj.dp,
-          );
-          order(info);
+
           console.log("buy low price", lowhighItem);
         } else if (
           lowhighItem.side == "sell" &&
           Number(coinObj.markPx) >= lowhighItem.price
         ) {
+          // 下单处理
+          info.clOrdId = `${coinObj.clOrdIdPrefix}high${lowhighItem.side}`;
+          info.px = (Number(coinObj.markPx) + coinObj.close20).toFixed(
+            coinObj.dp,
+          );
+          order(info);
           console.log("sell high price", lowhighItem, coinObj.markPx);
           lowhighItem.price = (
-            Number(coinObj.markPx) +
-            coinObj.close100 * 2
+            info.px +
+            coinObj.close100
           ).toFixed(coinObj.dp);
           redis.hset(
             process.env.OKXLOWHIGH,
@@ -189,12 +113,7 @@ async function main() {
               price: lowhighItem.price,
             }),
           );
-          // 下单处理
-          info.clOrdId = `${coinObj.clOrdIdPrefix}high${lowhighItem.side}`;
-          info.px = (Number(coinObj.markPx) + coinObj.close20).toFixed(
-            coinObj.dp,
-          );
-          order(info);
+          
           console.log("sell high price", lowhighItem);
         }
       } else if (channel == "tickers") {
