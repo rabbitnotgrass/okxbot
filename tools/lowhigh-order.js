@@ -22,6 +22,7 @@ async function main() {
       instId,
       side: data.side,
       price: Number(data.price),
+      count: data.count ? Number(data.count) : 0,
     };
   });
   console.log(lowhighArr);
@@ -75,6 +76,7 @@ async function main() {
           info.px = (Number(coinObj.markPx) - coinObj.close20).toFixed(
             coinObj.dp,
           );
+          info.sz = coinObj.minSz * Math.floor(lowhighItem.count / 3);
           order(info, "accountA");
           lowhighItem.price = (
             info.px -
@@ -84,6 +86,7 @@ async function main() {
             [lowhighItem.instId]: JSON.stringify({
               side: lowhighItem.side,
               price: lowhighItem.price,
+              count: lowhighItem.count + 1
             }),
           });
           // 下单处理
@@ -98,7 +101,8 @@ async function main() {
           info.px = (Number(coinObj.markPx) + coinObj.close20).toFixed(
             coinObj.dp,
           );
-          order(info);
+          info.sz = coinObj.minSz * Math.floor(lowhighItem.count / 3);
+          order(info, "accountA");
           console.log("sell high price", lowhighItem, coinObj.markPx);
           lowhighItem.price = (
             info.px +
@@ -110,6 +114,7 @@ async function main() {
             JSON.stringify({
               side: lowhighItem.side,
               price: lowhighItem.price,
+              count: lowhighItem.count + 1
             }),
           );
           
@@ -134,6 +139,7 @@ async function main() {
       instId,
       side: data.side,
       price: Number(data.price),
+      count: data.count ? Number(data.count) : 0,
     };
   });
   }, 1000 * 60);
