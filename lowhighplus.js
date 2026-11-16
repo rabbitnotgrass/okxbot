@@ -46,7 +46,6 @@ const VOLATILITY_CANDLE_COUNT = 6;
 // API 限流
 // ============================================================
 
-
 const limiter = new Bottleneck({
   maxConcurrent: 5,
   reservoir: 80,
@@ -277,12 +276,12 @@ function getVolatilityPct(candles, count = 6) {
 
   const history = candles.slice(0, count);
 
-  const highs = history.map(e => Number(e[2]));
-  const lows = history.map(e => Number(e[3]));
+  const highs = history.map((e) => Number(e[2]));
+  const lows = history.map((e) => Number(e[3]));
 
   if (
-    highs.some(v => !Number.isFinite(v) || v <= 0) ||
-    lows.some(v => !Number.isFinite(v) || v <= 0)
+    highs.some((v) => !Number.isFinite(v) || v <= 0) ||
+    lows.some((v) => !Number.isFinite(v) || v <= 0)
   ) {
     return null;
   }
@@ -290,9 +289,7 @@ function getVolatilityPct(candles, count = 6) {
   const highest = Math.max(...highs);
   const lowest = Math.min(...lows);
 
-  return Number(
-    (((highest - lowest) / lowest) * 100).toFixed(4)
-  );
+  return Number((((highest - lowest) / lowest) * 100).toFixed(4));
 }
 
 // ============================================================
@@ -578,56 +575,56 @@ async function main() {
     console.log(new Date(), `合约总数: ${uniqueCoins.length}`);
 
     // 1. 先获取所有合约的4H历史K线
-await fetchTimeframe(uniqueCoins, "4H", MAX_CANDLES);
+    await fetchTimeframe(uniqueCoins, "4H", MAX_CANDLES);
 
-// 2. 根据24小时振幅筛选合约
-const activeCoins = [];
+    // 2. 根据24小时振幅筛选合约
+    const activeCoins = [];
 
-const excludedCoins = [];
+    const excludedCoins = [];
 
-for (const coin of uniqueCoins) {
-  const candles4h = candleStore.get(coin.instId, "4H");
+    for (const coin of uniqueCoins) {
+      const candles4h = candleStore.get(coin.instId, "4H");
 
-  const volatilityPct = getVolatilityPct(
-    candles4h,
-    VOLATILITY_CANDLE_COUNT
-  );
+      const volatilityPct = getVolatilityPct(
+        candles4h,
+        VOLATILITY_CANDLE_COUNT,
+      );
 
-  // 数据不足时暂时不纳入分析
-  if (volatilityPct === null) {
-    excludedCoins.push({
-      instId: coin.instId,
-      reason: "K线数据不足",
-    });
-    continue;
-  }
+      // 数据不足时暂时不纳入分析
+      if (volatilityPct === null) {
+        excludedCoins.push({
+          instId: coin.instId,
+          reason: "K线数据不足",
+        });
+        continue;
+      }
 
-  if (volatilityPct < MIN_VOLATILITY_PCT) {
-    excludedCoins.push({
-      instId: coin.instId,
-      volatilityPct,
-    });
-    continue;
-  }
+      if (volatilityPct < MIN_VOLATILITY_PCT) {
+        excludedCoins.push({
+          instId: coin.instId,
+          volatilityPct,
+        });
+        continue;
+      }
 
-  activeCoins.push({
-    ...coin,
-    volatilityPct,
-  });
-}
+      activeCoins.push({
+        ...coin,
+        volatilityPct,
+      });
+    }
 
-console.log(
-  new Date(),
-  `波动率筛选完成: 保留 ${activeCoins.length} 个，剔除 ${excludedCoins.length} 个`
-);
+    console.log(
+      new Date(),
+      `波动率筛选完成: 保留 ${activeCoins.length} 个，剔除 ${excludedCoins.length} 个`,
+    );
 
-console.log("剔除的低波动合约:", excludedCoins);
+    console.log("剔除的低波动合约:", excludedCoins);
 
     // 同时获取1m和4H历史K线
     await Promise.all([
-      fetchTimeframe(uniqueCoins, "1m", MAX_CANDLES),
-      fetchTimeframe(uniqueCoins, "15m", MAX_CANDLES),
-      fetchTimeframe(uniqueCoins, "4H", MAX_CANDLES),
+      fetchTimeframe(activeCoins, "1m", MAX_CANDLES),
+      fetchTimeframe(activeCoins, "15m", MAX_CANDLES),
+      fetchTimeframe(activeCoins, "4H", MAX_CANDLES),
     ]);
 
     console.log(new Date(), `历史K线初始化完成，共 ${candleStore.size} 个合约`);
