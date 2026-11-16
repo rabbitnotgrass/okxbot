@@ -39,9 +39,13 @@ const MAX_CANDLES = 300;
 const THRESHOLD_PCT_1M = 0.3;
 const THRESHOLD_PCT_4H = 1;
 
+const MIN_VOLATILITY_PCT = 0.5;
+const VOLATILITY_CANDLE_COUNT = 6;
+
 // ============================================================
 // API 限流
 // ============================================================
+
 
 const limiter = new Bottleneck({
   maxConcurrent: 5,
@@ -260,6 +264,35 @@ function mergeCandles(candles1m, candles15m) {
 
   // 合并并按照时间降序排列
   return [...data1m, ...data15m].sort((a, b) => b.timestamp - a.timestamp);
+}
+
+/**
+ * 计算合约最近24小时振幅
+ * candles: 最新K线在前
+ */
+function getVolatilityPct(candles, count = 6) {
+  if (!Array.isArray(candles) || candles.length < count) {
+    return null;
+  }
+
+  const history = candles.slice(0, count);
+
+  const highs = history.map(e => Number(e[2]));
+  const lows = history.map(e => Number(e[3]));
+
+  if (
+    highs.some(v => !Number.isFinite(v) || v <= 0) ||
+    lows.some(v => !Number.isFinite(v) || v <= 0)
+  ) {
+    return null;
+  }
+
+  const highest = Math.max(...highs);
+  const lowest = Math.min(...lows);
+
+  return Number(
+    (((highest - lowest) / lowest) * 100).toFixed(4)
+  );
 }
 
 // ============================================================
@@ -543,6 +576,52 @@ async function main() {
     ];
 
     console.log(new Date(), `合约总数: ${uniqueCoins.length}`);
+
+    // 1. 先获取所有合约的4H历史K线
+await fetchTimeframe(uniqueCoins, "4H", MAX_CANDLES);
+
+// 2. 根据24小时振幅筛选合约
+const activeCoins = [];
+
+const excludedCoins = [];
+
+for (const coin of uniqueCoins) {
+  const candles4h = candleStore.get(coin.instId, "4H");
+
+  const volatilityPct = getVolatilityPct(
+    candles4h,
+    VOLATILITY_CANDLE_COUNT
+  );
+
+  // 数据不足时暂时不纳入分析
+  if (volatilityPct === null) {
+    excludedCoins.push({
+      instId: coin.instId,
+      reason: "K线数据不足",
+    });
+    continue;
+  }
+
+  if (volatilityPct < MIN_VOLATILITY_PCT) {
+    excludedCoins.push({
+      instId: coin.instId,
+      volatilityPct,
+    });
+    continue;
+  }
+
+  activeCoins.push({
+    ...coin,
+    volatilityPct,
+  });
+}
+
+console.log(
+  new Date(),
+  `波动率筛选完成: 保留 ${activeCoins.length} 个，剔除 ${excludedCoins.length} 个`
+);
+
+console.log("剔除的低波动合约:", excludedCoins);
 
     // 同时获取1m和4H历史K线
     await Promise.all([
