@@ -6,6 +6,8 @@ const {
   setLeverage,
 } = require("../okxapis");
 
+
+
 // ------------------------- 配置 -------------------------
 const MGN_MODE = "isolated"; // 与你下单用的 tdMode 保持一致
 const BATCH = 20; // leverage-info 的 instId 最多逗号分隔 20 个
@@ -13,6 +15,8 @@ const RATE_MAX = 10; // 每个窗口最多请求数（官方 20，留一半余�
 const RATE_WINDOW_MS = 2000;
 const MAX_RETRY = 3;
 const DRY_RUN = false; // true 时只打印要改的，不真正设置
+const accountId = process.argv[2] ? "account" + process.argv[2].toUpperCase() : "default";
+console.log(accountId)
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -73,7 +77,7 @@ async function main() {
   for (const ids of batches) {
     const data = await callWithRetry(
       acquireGet,
-      () => accountLeverageInfo(ids.join(","), "accountA"),
+      () => accountLeverageInfo(ids.join(","), accountId),
       `get leverage [${ids[0]}...]`,
     );
     checked += ids.length;
@@ -110,7 +114,7 @@ async function main() {
 
     const res = await callWithRetry(
       acquireSet,
-      () => setLeverage(params),
+      () => setLeverage(params,accountId),
       `set leverage ${x.instId}`,
     );
     if (res) {
