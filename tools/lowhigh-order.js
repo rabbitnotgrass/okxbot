@@ -76,7 +76,7 @@ async function main() {
           info.px = (Number(coinObj.markPx) - coinObj.close20).toFixed(
             coinObj.dp,
           );
-          info.sz = coinObj.minSz * Math.floor(lowhighItem.count / 3);
+          info.sz = coinObj.minSz * (Math.floor(lowhighItem.count / 3) + 1);
           order(info, "accountA");
           lowhighItem.price = (
             info.px -
@@ -101,7 +101,7 @@ async function main() {
           info.px = (Number(coinObj.markPx) + coinObj.close20).toFixed(
             coinObj.dp,
           );
-          info.sz = coinObj.minSz * Math.floor(lowhighItem.count / 3);
+          info.sz = coinObj.minSz * (Math.floor(lowhighItem.count / 3) + 1);
           order(info, "accountA");
           console.log("sell high price", lowhighItem, coinObj.markPx);
           lowhighItem.price = (
