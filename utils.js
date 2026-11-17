@@ -1,8 +1,6 @@
-
 const WebSocket = require("ws");
 const sha256 = require("crypto-js/hmac-sha256");
 const Base64 = require("crypto-js/enc-base64");
-
 
 const publicWsUrl = "wss://ws.okx.com/ws/v5/public";
 const privateWsUrl = "wss://ws.okx.com/ws/v5/private";
@@ -47,9 +45,7 @@ function createSocket({
       }
 
       sock.send(
-        typeof payload === "string"
-          ? payload
-          : JSON.stringify(payload)
+        typeof payload === "string" ? payload : JSON.stringify(payload),
       );
 
       return true;
@@ -76,12 +72,7 @@ function createSocket({
     getState() {
       if (!sock) return "CLOSED";
 
-      const states = [
-        "CONNECTING",
-        "OPEN",
-        "CLOSING",
-        "CLOSED",
-      ];
+      const states = ["CONNECTING", "OPEN", "CLOSING", "CLOSED"];
 
       return states[sock.readyState] || "UNKNOWN";
     },
@@ -102,11 +93,7 @@ function createSocket({
     clearTimeout(pongTimer);
 
     pingTimer = setTimeout(() => {
-      if (
-        closed ||
-        sock !== socket ||
-        socket.readyState !== WebSocket.OPEN
-      ) {
+      if (closed || sock !== socket || socket.readyState !== WebSocket.OPEN) {
         return;
       }
 
@@ -125,7 +112,6 @@ function createSocket({
 
         socket.terminate();
       }, heartbeatMs);
-
     }, heartbeatMs);
   }
 
@@ -177,10 +163,7 @@ function createSocket({
     };
 
     socket.onerror = (err) => {
-      console.error(
-        `${name} socket error`,
-        err.message || err
-      );
+      console.error(`${name} socket error`, err.message || err);
     };
 
     socket.onclose = (event) => {
@@ -196,9 +179,7 @@ function createSocket({
 
       if (closed) return;
 
-      console.log(
-        `${name} socket closed (${event.code})`
-      );
+      console.log(`${name} socket closed (${event.code})`);
 
       scheduleReconnect();
     };
@@ -207,24 +188,16 @@ function createSocket({
   function scheduleReconnect() {
     if (closed || reconnectTimer) return;
 
-    if (
-      maxReconnectAttempts > 0 &&
-      retry >= maxReconnectAttempts
-    ) {
+    if (maxReconnectAttempts > 0 && retry >= maxReconnectAttempts) {
       console.error(`${name} socket max reconnect attempts reached`);
       return;
     }
 
-    const delay = Math.min(
-      1000 * 2 ** retry,
-      maxReconnectMs
-    );
+    const delay = Math.min(1000 * 2 ** retry, maxReconnectMs);
 
     retry++;
 
-    console.log(
-      `${name} socket reconnect in ${delay}ms, retry: ${retry}`
-    );
+    console.log(`${name} socket reconnect in ${delay}ms, retry: ${retry}`);
 
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null;
@@ -276,9 +249,41 @@ function getPositionBar(createTime, now = Date.now()) {
   ];
 
   // 优先选择能将K线数量控制在200根以内的最小周期
-  const selected = bars.find(item => elapsed / item.ms <= 200);
+  const selected = bars.find((item) => elapsed / item.ms <= 200);
 
   return selected || bars[bars.length - 1];
 }
 
-module.exports = {createSocket, createLoginMessage, publicWsUrl, privateWsUrl, businessWsUrl, getPositionBar};
+/**
+ * OKX USDT 本位逐仓做多强平价
+ *
+ * @param {Object} params
+ * @param {number} params.openPx 开仓价格
+ * @param {number} params.lever 杠杆
+ * @param {number} params.amount 持仓数量
+ * @param {number} params.addMargin 追加保证金
+ * @param {number} params.mmr 维持保证金率
+ * @param {number} params.feeRate 手续费率
+ */
+function calculateLongLiqPx(
+  openPx,
+  lever,
+  amount,
+  mmr,
+  addMargin = 0,
+  feeRate = 0.05,
+) {
+  const margin = (amount * openPx) / lever + addMargin;
+
+  return (margin - amount * openPx) / (amount * (mmr + feeRate - 1));
+}
+
+module.exports = {
+  createSocket,
+  createLoginMessage,
+  publicWsUrl,
+  privateWsUrl,
+  businessWsUrl,
+  getPositionBar,
+  calculateLongLiqPx
+};

@@ -1,6 +1,6 @@
-
 const CryptoJS = require("crypto-js");
 const getOkxClient = require("./OkxClient");
+const { getPositionTiers } = require("./tools/mmr-get");
 
 // 获取当前账号客户端
 function getClient(accountId = "default") {
@@ -14,10 +14,9 @@ async function signedGet(apiUrl, accountId = "default") {
   const timestamp = new Date().toISOString();
   const message = `${timestamp}GET/api/v5${apiUrl}`;
 
-  const signature = CryptoJS.HmacSHA256(
-    message,
-    secretKey
-  ).toString(CryptoJS.enc.Base64);
+  const signature = CryptoJS.HmacSHA256(message, secretKey).toString(
+    CryptoJS.enc.Base64,
+  );
 
   return client.get(apiUrl, {
     "OK-ACCESS-SIGN": signature,
@@ -30,7 +29,7 @@ async function signedPost(
   apiUrl,
   data,
   accountId = "default",
-  customHeaders = {}
+  customHeaders = {},
 ) {
   const { client, secretKey } = getClient(accountId);
 
@@ -38,10 +37,9 @@ async function signedPost(
   const body = JSON.stringify(data);
   const message = `${timestamp}POST/api/v5${apiUrl}${body}`;
 
-  const signature = CryptoJS.HmacSHA256(
-    message,
-    secretKey
-  ).toString(CryptoJS.enc.Base64);
+  const signature = CryptoJS.HmacSHA256(message, secretKey).toString(
+    CryptoJS.enc.Base64,
+  );
 
   return client.post(apiUrl, body, {
     "OK-ACCESS-SIGN": signature,
@@ -57,7 +55,7 @@ async function historyCandles(
   limit,
   before,
   after,
-  accountId = "default"
+  accountId = "default",
 ) {
   const instId = `${item}`;
   const beforeParam = before ? `&before=${before}` : "";
@@ -66,7 +64,7 @@ async function historyCandles(
   const { client } = getClient(accountId);
 
   return client.get(
-    `/market/history-candles?instId=${instId}&bar=${bar}&limit=${limit}${beforeParam}${afterParam}`
+    `/market/history-candles?instId=${instId}&bar=${bar}&limit=${limit}${beforeParam}${afterParam}`,
   );
 }
 
@@ -77,7 +75,7 @@ async function markPriceCandles(
   limit,
   before,
   after,
-  accountId = "default"
+  accountId = "default",
 ) {
   const beforeParam = before ? `&before=${before}` : "";
   const afterParam = after ? `&after=${after}` : "";
@@ -85,19 +83,12 @@ async function markPriceCandles(
   const { client } = getClient(accountId);
 
   return client.get(
-    `/market/mark-price-candles?instId=${instId}&bar=${bar}&limit=${limit}${beforeParam}${afterParam}`
+    `/market/mark-price-candles?instId=${instId}&bar=${bar}&limit=${limit}${beforeParam}${afterParam}`,
   );
 }
 
 // 最新 K 线
-async function candles(
-  item,
-  bar,
-  limit,
-  before,
-  after,
-  accountId = "default"
-) {
+async function candles(item, bar, limit, before, after, accountId = "default") {
   const instId = `${item}`;
   const beforeParam = before ? `&before=${before}` : "";
   const afterParam = after ? `&after=${after}` : "";
@@ -105,7 +96,7 @@ async function candles(
   const { client } = getClient(accountId);
 
   return client.get(
-    `/market/candles?instId=${instId}&bar=${bar}&limit=${limit}${beforeParam}${afterParam}`
+    `/market/candles?instId=${instId}&bar=${bar}&limit=${limit}${beforeParam}${afterParam}`,
   );
 }
 
@@ -116,7 +107,7 @@ async function fetchOkxCandles(
   limit = 300,
   before,
   after,
-  adjust = "forward"
+  adjust = "forward",
 ) {
   if (!instId) {
     throw new Error("instId is required");
@@ -164,9 +155,7 @@ async function fetchOkxCandles(
   }
 
   if (!res.ok || (json.code !== "0" && json.code !== 0)) {
-    const err = new Error(
-      json.msg || `Request failed: ${res.status}`
-    );
+    const err = new Error(json.msg || `Request failed: ${res.status}`);
     err.code = json.code;
     err.status = res.status;
     throw err;
@@ -209,23 +198,20 @@ async function instrumentsPlus(accountId = "default") {
     instruments(accountId),
     tickers(accountId),
   ]);
+  const positionTiers = await getPositionTiers();
 
   const lastMap = new Map(
-    tickersArr.map((t) => [t.instId, parseFloat(t.last)])
+    tickersArr.map((t) => [t.instId, parseFloat(t.last)]),
   );
 
   return arr
-    .filter(
-      (e) =>
-        e.instId.endsWith("-USDT-SWAP") &&
-        e.state === "live"
-    )
+    .filter((e) => e.instId.endsWith("-USDT-SWAP") && e.state === "live")
     .map((e) => {
       const price = lastMap.get(e.instId) || 0;
       const ctMult = e.ctMult ? parseFloat(e.ctMult) : 1;
-      const minSzVal =
-        (e.minSz * e.ctVal * ctMult * price) / e.lever;
+      const minSzVal = (e.minSz * e.ctVal * ctMult * price) / e.lever;
       const dp = decimals(e.tickSz);
+      const mmr = positionTiers?.data?.[e.instId] || 0.001;
 
       return {
         ...e,
@@ -238,6 +224,7 @@ async function instrumentsPlus(accountId = "default") {
         close20: (price * 0.2) / e.lever,
         close50: (price * 0.5) / e.lever,
         close100: (price * 1) / e.lever,
+        mmr: parseFloat(mmr),
       };
     });
 }
@@ -247,7 +234,7 @@ async function markPrice(instId, accountId = "default") {
   const { client } = getClient(accountId);
 
   const arr = await client.get(
-    `/public/mark-price?instId=${instId}&instType=SWAP`
+    `/public/mark-price?instId=${instId}&instType=SWAP`,
   );
 
   const element = arr[0];
@@ -255,15 +242,11 @@ async function markPrice(instId, accountId = "default") {
 }
 
 // 持仓档位
-async function positionTiers(
-  instFamily,
-  instId,
-  accountId = "default"
-) {
+async function positionTiers(instFamily, instId, accountId = "default") {
   const { client } = getClient(accountId);
 
   return client.get(
-    `/public/position-tiers?instFamily=${instFamily}&instId=${instId}&instType=SWAP&tdMode=isolated`
+    `/public/position-tiers?instFamily=${instFamily}&instId=${instId}&instType=SWAP&tdMode=isolated&tier=1`,
   );
 }
 
@@ -277,9 +260,7 @@ async function tickers(accountId = "default") {
 async function fundingRate(item, accountId = "default") {
   const { client } = getClient(accountId);
 
-  const arr = await client.get(
-    `/public/funding-rate?instId=${item}`
-  );
+  const arr = await client.get(`/public/funding-rate?instId=${item}`);
 
   const element = arr[0];
   return element.fundingRate;
@@ -290,7 +271,7 @@ async function fundingRateHistory(
   instId,
   before,
   after,
-  accountId = "default"
+  accountId = "default",
 ) {
   const url =
     `/public/funding-rate-history?instId=${instId}` +
@@ -301,12 +282,7 @@ async function fundingRateHistory(
 }
 
 // 修改订单
-async function AmendOrder(
-  instId,
-  clOrdId,
-  newPx,
-  accountId = "default"
-) {
+async function AmendOrder(instId, clOrdId, newPx, accountId = "default") {
   const apiUrl = "/trade/amend-order";
 
   const msg = {
@@ -322,9 +298,7 @@ async function AmendOrder(
 async function books(item, sz, accountId = "default") {
   const { client } = getClient(accountId);
 
-  const arr = await client.get(
-    `/market/books?instId=${item}&sz=${sz}`
-  );
+  const arr = await client.get(`/market/books?instId=${item}&sz=${sz}`);
 
   return arr[0];
 }
@@ -352,14 +326,9 @@ async function batchOrders(orders, accountId = "default") {
 
 // 批量修改
 async function amendBatchOrders(orders, accountId = "default") {
-  return signedPost(
-    "/trade/amend-batch-orders",
-    orders,
-    accountId,
-    {
-      source: "amend-batch-orders",
-    }
-  );
+  return signedPost("/trade/amend-batch-orders", orders, accountId, {
+    source: "amend-batch-orders",
+  });
 }
 
 // 撤单
@@ -368,15 +337,8 @@ async function cancelOrder(info, accountId = "default") {
 }
 
 // 批量撤单
-async function cancelBatchOrders(
-  clOrdIdArr,
-  accountId = "default"
-) {
-  return signedPost(
-    "/trade/cancel-batch-orders",
-    clOrdIdArr,
-    accountId
-  );
+async function cancelBatchOrders(clOrdIdArr, accountId = "default") {
+  return signedPost("/trade/cancel-batch-orders", clOrdIdArr, accountId);
 }
 
 // 查看持仓 https://www.okx.com/docs-v5/zh/#trading-account-rest-api-get-positions
@@ -389,11 +351,7 @@ async function positions(instId, accountId = "default") {
 }
 
 // 查看未成交订单
-async function ordersPending(
-  after,
-  sprdId,
-  accountId = "default"
-) {
+async function ordersPending(after, sprdId, accountId = "default") {
   const params = new URLSearchParams();
 
   if (after) {
@@ -418,11 +376,7 @@ async function ordersPendingAll(accountId = "default") {
 
   while (hasMore) {
     try {
-      const orders = await ordersPending(
-        afterId,
-        undefined,
-        accountId
-      );
+      const orders = await ordersPending(afterId, undefined, accountId);
 
       allOrders.push(...orders);
 
@@ -447,32 +401,20 @@ async function amendAlgos(params, accountId = "default") {
 }
 
 // 查询杠杆信息
-async function accountLeverageInfo(
-  instId,
-  accountId = "default"
-) {
-  const apiUrl =
-    `/account/leverage-info?instId=${instId}&mgnMode=isolated`;
+async function accountLeverageInfo(instId, accountId = "default") {
+  const apiUrl = `/account/leverage-info?instId=${instId}&mgnMode=isolated`;
 
   return signedGet(apiUrl, accountId);
 }
 
 // 设置杠杆
 async function setLeverage(params, accountId = "default") {
-  return signedPost(
-    "/account/set-leverage",
-    params,
-    accountId
-  );
+  return signedPost("/account/set-leverage", params, accountId);
 }
 
 // 添加用户规则
 async function userRuleAdd(params, accountId = "default") {
-  return signedPost(
-    "/rubik/alert/user/rule/add",
-    params,
-    accountId
-  );
+  return signedPost("/rubik/alert/user/rule/add", params, accountId);
 }
 
 // 策略委托下单
@@ -481,18 +423,12 @@ async function tradeOrderAlgo(info, accountId = "default") {
 }
 
 // 撤销策略委托
-async function tradeCancelAlgos(
-  info,
-  accountId = "default"
-) {
+async function tradeCancelAlgos(info, accountId = "default") {
   return signedPost("/trade/cancel-algos", info, accountId);
 }
 
 // 查询策略委托订单
-async function tradeOrderAlgoGet(
-  algoClOrdId,
-  accountId = "default"
-) {
+async function tradeOrderAlgoGet(algoClOrdId, accountId = "default") {
   const apiUrl = `/trade/order-algo?algoClOrdId=${algoClOrdId}`;
 
   return signedGet(apiUrl, accountId);
@@ -502,7 +438,7 @@ async function tradeOrderAlgoGet(
 async function ordersAlgoPending(
   ordType = "conditional",
   instId,
-  accountId = "default"
+  accountId = "default",
 ) {
   const ordTypeParam = ordType ? `&ordType=${ordType}` : "";
   const instIdParam = instId ? `&instId=${instId}` : "";

@@ -25,7 +25,7 @@ async function refreshPositionTiers() {
   const list = await instruments();
   const insts = list.filter(
     (e) => e.ctType === "linear" && e.settleCcy === "USDT" && e.state === "live"
-  );
+  ).slice(0,3);
 
   // 2. 逐个请求
   const data = {}; // { [instId]: tier[] }
@@ -33,14 +33,14 @@ async function refreshPositionTiers() {
   for (const e of insts) {
     try {
       const arr = await fetchTiers(e.instFamily, e.instId);
-      data[e.instId] = arr.sort((a, b) => Number(a.tier) - Number(b.tier));
+      data[e.instId] = arr[0].mmr;
     } catch (err) {
       console.error("请求失败", e.instId, err.message || err);
       failed.push(e.instId);
     }
     await sleep(GAP_MS);
   }
-
+  console.log(data)
   // 3. 直接 set
   await redis.set(KEY, { updatedAt: Date.now(), data });
 
