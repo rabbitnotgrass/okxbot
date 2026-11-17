@@ -74,7 +74,7 @@ async function main() {
             coinObj.dp,
           );
           info.sz = coinObj.minSz * (Math.floor(lowhighItem.count / 3) + 1);
-          console.log("下限单信息", info)
+          console.log("下限单信息", info, coinObj.markPx);
           order(info, "accountA").then((res) => console.log(res));
           lowhighItem.price = (info.px - coinObj.close100).toFixed(coinObj.dp);
           redis.hset(process.env.OKXLOWHIGH, {
