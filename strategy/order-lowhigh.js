@@ -1,0 +1,132 @@
+// 秒级高低下单
+
+require("dotenv").config();
+const Bottleneck = require("bottleneck");
+const { instrumentsPlus, order } = require("../okxapis");
+const { createSocket, businessWsUrl } = require("../utils");
+
+const { Redis } = require("@upstash/redis");
+const redis = Redis.fromEnv();
+
+const WINDOWS = [20, 40, 60, 90, 120, 180, 300];
+const MAX_CANDLES = 300;
+
+/**
+ * 判断最新一根 K 线在最近 windowSize 根（含自己）里是否最高 / 最低
+ * @param {Array} candles OKX 返回的 K 线（最新在前）
+ * @returns {null | {isHighest, isLowest, high, low, prevHigh, prevLow}}
+ *   数据不足 windowSize 根时返回 null
+ */
+function checkExtreme(candles, windowSize, { strict = true } = {}) {
+
+  if (candles.length < windowSize || windowSize < 2) return null;
+
+  const [latest, ...rest] = candles.slice(0, windowSize);
+  const high = Number(latest[2]);
+  const low = Number(latest[3]);
+
+  let prevHigh = -Infinity;
+  let prevLow = Infinity;
+  for (const c of rest) {
+    const h = Number(c[2]);
+    const l = Number(c[3]);
+    if (h > prevHigh) prevHigh = h;
+    if (l < prevLow) prevLow = l;
+  }
+
+  return {
+    isHighest: strict ? high > prevHigh : high >= prevHigh,
+    isLowest: strict ? low < prevLow : low <= prevLow,
+    high,
+    low,
+    prevHigh,
+    prevLow,
+  };
+}
+
+async function main() {
+  let instruments = await instrumentsPlus();
+  instruments = instruments.filter((e) => e.minSzVal <= 0.1);
+  const coinMap = new Map(
+    instruments.map((e) => [
+      e.instId,
+      {
+        ...e,
+        candles: [],
+      },
+    ]),
+  );
+  console.log("本次测试策略监控合约数", instruments.length);
+
+  businessSocket = createSocket({
+    name: "business",
+    url: businessWsUrl,
+    onOpen(api) {
+      const args = [];
+      instruments.forEach((e) => {
+        args.push({ channel: "candle1s", instId: e.instId });
+      });
+      api.send({ op: "subscribe", args });
+    },
+    onMessage(raw) {
+      const data = JSON.parse(raw);
+      if (data.event === "error") {
+        console.log("public error", data);
+        return;
+      }
+      if (!data?.data) return;
+
+      const channel = data?.arg?.channel;
+      const instId = data?.arg?.instId;
+      const newCandle = data?.data?.[0];
+      const confirmed = Number(newCandle[8]);
+      if (channel == "candle1s" && confirmed == 1) {
+        const coinObj = coinMap.get(instId);
+        if (!coinObj) return;
+        coinObj.candles.unshift(newCandle);
+
+        // 最多保留 300 根
+        if (coinObj.candles.length > MAX_CANDLES) {
+          coinObj.candles.length = MAX_CANDLES;
+        }
+      }
+    },
+  });
+
+  setInterval(async () => {
+    const lowHighArr = [];
+
+    for (const instrument of instruments) {
+      const item = { instId: instrument.instId, flag: 0 };
+
+      for (const w of WINDOWS) {
+        const key = `1s${w}`; // 如 1m30
+        const r = checkExtreme(coinMap.get(instrument.instId).candles, w);
+        if (!r) {
+          item[key] = null;
+          continue;
+        }
+        if (r.isHighest && r.isLowest) item[key] = 2;
+        else if (r.isHighest) item[key] = 1;
+        else if (r.isLowest) item[key] = -1;
+        else item[key] = 0;
+
+        if (item[key] === 1 || item[key] === -1) item.flag = item[key];
+      }
+
+      if (
+        WINDOWS.some(
+          (w) => item[`1s${w}`] !== 0 && item[`1s${w}`] !== null,
+        )
+      ) {
+        lowHighArr.push(item);
+      }
+    }
+    const redisKey = "okx:lowhigh:1s";
+    await redis.set(redisKey, JSON.stringify(lowHighArr));
+
+    // console.log("当前创新高/低合约数", lowHighArr);
+  }, 1000 * 5);
+}
+
+main();

@@ -757,8 +757,8 @@
   // ======================================================================
   //                          左下角面板：新高 / 新低
   // ======================================================================
-  const LOWHIGH_KEY = "okx:lowhigh:1m";
-  const WINDOW_KEYS = ["24h", "12h", "6h", "4h", "2h", "1h", "40m", "20m"]; // 优先级：从高到低
+  const LOWHIGH_KEY = "okx:lowhigh:1s";
+  const WINDOW_KEYS = [ "1s300", "1s180", "1s120", "1s60", "1s40", "1s20"]; // 优先级：从高到低
 
   /**
    * 排序：1m300 → 1m120 → 1m60 → 1m30 依次比较，
@@ -1037,8 +1037,8 @@
           const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
           list = Array.isArray(parsed) ? parsed : [];
         }
-        list = convertToLegacy(list);
-        console.log(list);
+        // list = convertToLegacy(list);
+        // console.log(list);
         render(sortItems(list));
         statusEl.textContent = "更新于 " + new Date().toLocaleTimeString();
       } catch (err) {
