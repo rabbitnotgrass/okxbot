@@ -1,6 +1,7 @@
 const CryptoJS = require("crypto-js");
 const getOkxClient = require("./OkxClient");
 const { getPositionTiers } = require("./tools/mmr-get");
+const { calculateLongLiqPx } = require("./utils");
 
 // 获取当前账号客户端
 function getClient(accountId = "default") {
@@ -212,7 +213,8 @@ async function instrumentsPlus(accountId = "default") {
       const minSzVal = (e.minSz * e.ctVal * ctMult * price) / e.lever;
       const dp = decimals(e.tickSz);
       const mmr = positionTiers?.data?.[e.instId] || 0.001;
-
+      const close100 = price - calculateLongLiqPx(price, e.lever, e.minSz * e.ctMult * ctVal, mmr);
+      const amount = e.minSz * e.ctVal * ctMult;
       return {
         ...e,
         price,
@@ -220,10 +222,13 @@ async function instrumentsPlus(accountId = "default") {
         minValue: minSzVal,
         minSzVal,
         clOrdIdPrefix: `${e.instId.replaceAll("-", "")}`,
-        close: (price * 0.1) / e.lever,
-        close20: (price * 0.2) / e.lever,
-        close50: (price * 0.5) / e.lever,
-        close100: (price * 1) / e.lever,
+        amount,
+        close100,
+        close: close100 * 0.1,
+        close20: close100 * 0.2,
+        close30: close100 * 0.3,
+        close40: close100 * 0.4,
+        close50: close100 * 0.5,
         mmr: parseFloat(mmr),
       };
     });

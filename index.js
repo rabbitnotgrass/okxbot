@@ -7,11 +7,8 @@ const { Redis } = require("@upstash/redis");
 
 console.log("port: ", process.env.PORT);
 
-const {
-  instrumentsPlus,
-  tickers,
-  order,
-} = require("./okxapis");
+const { instrumentsPlus, tickers, order } = require("./okxapis");
+const { calculateLongLiqPx } = require("./utils");
 
 const redis = Redis.fromEnv();
 
@@ -224,7 +221,7 @@ async function executePinOrder(
   threshold,
   candleTime,
 ) {
-    const skipSet = await redis.smembers(process.env.OKXPINSKIP);
+  const skipSet = await redis.smembers(process.env.OKXPINSKIP);
 
   if (skipSet.includes(instId)) {
     console.log(`插针合约 ${instId} 在 skip 列表中，跳过`);
@@ -249,7 +246,6 @@ async function executePinOrder(
     score: Date.now(),
     member: instId,
   });
-
 
   const clOrdId = `pin${coinObj.clOrdIdPrefix}${pinSide}`;
 
@@ -279,16 +275,13 @@ async function executePinOrder(
 
 async function main() {
   coinBaseArr = await instrumentsPlus();
-  coinMap = new Map(
-  coinBaseArr.map((coin) => [coin.instId, coin])
-);
+  coinMap = new Map(coinBaseArr.map((coin) => [coin.instId, coin]));
   const coinTickers = await tickers();
   const tickerMap = new Map(coinTickers.map((t) => [t.instId, t]));
 
   for (const coinBase of coinBaseArr) {
-    
     const { instId, minSzVal, close20 } = coinBase;
-    console.log(instId, minSzVal, close20)
+    console.log(instId, minSzVal, close20);
     const ticker = tickerMap.get(instId);
     // 没行情的跳过；askPx 为空时用 last 兜底
     const px = Number(ticker?.askPx) || Number(ticker?.last);
@@ -415,17 +408,15 @@ async function main() {
       const [, open, high, low, close] = data.data[0];
       const cha = high - low;
       const coinObj = coinMap.get(instId);
-      if (!coinObj || !coinObj.close20) return; // 阈值没算出来就不下单
+      if (!coinObj) return; // 阈值没算出来就不下单
 
-      
-      
       const confirmed = data.data[0][8];
 
-      if (cha > coinObj.close20 && confirmed == 1) {
-        coinObj.close20 = close * 0.2 / coinObj.lever;
+      if (cha > coinObj.close30 && confirmed == 1) {
+        coinObj.close30 = calculateLongLiqPx(close, coinObj.lever, coinObj.amount, coinObj.mmr);
         const pinSide = getPinSide(open, high, low, close);
-        console.log(open, high, low, close, cha, coinObj.close20)
-        console.log('有插针哦', pinSide, coinObj.instId)
+        console.log(open, high, low, close, cha, coinObj.close20);
+        console.log("有插针哦", pinSide, coinObj.instId);
         // 没有明确插针方向，不下单
         if (!pinSide) return;
 
@@ -433,7 +424,7 @@ async function main() {
           "监控到插针",
           instId,
           cha,
-          coinObj.close20,
+          coinObj.close30,
           data.data[0][0],
           confirmed,
           pinSide,
@@ -445,7 +436,7 @@ async function main() {
           instId,
           pinSide,
           cha,
-          coinObj.close20,
+          coinObj.close30,
           data.data[0][0],
         ).catch((err) => {
           console.error("插针处理异常:", instId, err);

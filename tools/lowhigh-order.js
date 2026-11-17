@@ -1,7 +1,7 @@
 // 自动追最高最低
 require("dotenv").config();
 const { Redis } = require("@upstash/redis");
-const { createSocket } = require("../utils");
+const { createSocket, calculateLongLiqPx } = require("../utils");
 
 const { instrumentsPlus, order } = require("../okxapis");
 const redis = Redis.fromEnv();
@@ -67,10 +67,10 @@ async function main() {
           lowhighItem.side == "buy" &&
           Number(coinObj.markPx) <= lowhighItem.price
         ) {
-          coinObj.close20 = (coinObj.markPx * 0.2) / coinObj.lever;
-          coinObj.close100 = coinObj.markPx / coinObj.lever;
+          coinObj.close100 = coinObj.markPx - calculateLongLiqPx(coinObj.markPx, coinObj.lever, coinObj.amount, coinObj.mmr);
+          coinObj.close30 = close100 * 0.3;
           info.clOrdId = `${coinObj.clOrdIdPrefix}low${lowhighItem.side}`;
-          info.px = (Number(coinObj.markPx) - coinObj.close20).toFixed(
+          info.px = (Number(coinObj.markPx) - coinObj.close30).toFixed(
             coinObj.dp,
           );
           info.sz = coinObj.minSz * (Math.floor(lowhighItem.count / 3) + 1);
@@ -90,11 +90,11 @@ async function main() {
           lowhighItem.side == "sell" &&
           Number(coinObj.markPx) >= lowhighItem.price
         ) {
-          coinObj.close20 = (coinObj.markPx * 0.2) / coinObj.lever;
-          coinObj.close100 = coinObj.markPx / coinObj.lever;
+          coinObj.close100 = coinObj.markPx - calculateLongLiqPx(coinObj.markPx, coinObj.lever, coinObj.amount, coinObj.mmr);
+          coinObj.close30 = close100 * 0.3;
           // 下单处理
           info.clOrdId = `${coinObj.clOrdIdPrefix}high${lowhighItem.side}`;
-          info.px = (Number(coinObj.markPx) + coinObj.close20).toFixed(
+          info.px = (Number(coinObj.markPx) + coinObj.close30).toFixed(
             coinObj.dp,
           );
           info.sz = coinObj.minSz * (Math.floor(lowhighItem.count / 3) + 1);
