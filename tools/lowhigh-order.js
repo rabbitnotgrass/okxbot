@@ -22,7 +22,7 @@ async function main() {
       count: data.count ? Number(data.count) : 0,
     };
   });
-  console.log(lowhighArr);
+  // console.log(lowhighArr);
   const coinBaseArr = await instrumentsPlus();
   const coinMap = new Map(coinBaseArr.map((coin) => [coin.instId, coin]));
   if (lowhighArr.length == 0) {
