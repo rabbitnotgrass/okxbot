@@ -65,10 +65,10 @@ async function main() {
 
         if (
           lowhighItem.side == "buy" &&
-          Number(coinObj.markPx) <= lowhighItem.price
+          Number(coinObj.markPx) < lowhighItem.price
         ) {
           coinObj.close100 = coinObj.markPx - calculateLongLiqPx(coinObj.markPx, coinObj.lever, coinObj.amount, coinObj.mmr);
-          coinObj.close30 = close100 * 0.3;
+          coinObj.close30 = coinObj.close100 * 0.3;
           info.clOrdId = `${coinObj.clOrdIdPrefix}low${lowhighItem.side}`;
           info.px = (Number(coinObj.markPx) - coinObj.close30).toFixed(
             coinObj.dp,
