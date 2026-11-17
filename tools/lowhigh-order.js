@@ -91,7 +91,7 @@ async function main() {
           Number(coinObj.markPx) >= lowhighItem.price
         ) {
           coinObj.close100 = coinObj.markPx - calculateLongLiqPx(coinObj.markPx, coinObj.lever, coinObj.amount, coinObj.mmr);
-          coinObj.close30 = close100 * 0.3;
+          coinObj.close30 = coinObj.close100 * 0.3;
           // 下单处理
           info.clOrdId = `${coinObj.clOrdIdPrefix}high${lowhighItem.side}`;
           info.px = (Number(coinObj.markPx) + coinObj.close30).toFixed(
