@@ -213,7 +213,7 @@ async function instrumentsPlus(accountId = "default") {
       const minSzVal = (e.minSz * e.ctVal * ctMult * price) / e.lever;
       const dp = decimals(e.tickSz);
       const mmr = positionTiers?.data?.[e.instId] || 0.001;
-      const close100 = price - calculateLongLiqPx(price, e.lever, e.minSz * e.ctMult * ctVal, mmr);
+      const close100 = price - calculateLongLiqPx(price, e.lever, e.minSz * e.ctMult * e.ctVal, mmr);
       const amount = e.minSz * e.ctVal * ctMult;
       return {
         ...e,
