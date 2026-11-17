@@ -224,7 +224,7 @@ async function instrumentsPlus(accountId = "default") {
         clOrdIdPrefix: `${e.instId.replaceAll("-", "")}`,
         amount,
         close100,
-        close: close100 * 0.1,
+        close10: close100 * 0.1,
         close20: close100 * 0.2,
         close30: close100 * 0.3,
         close40: close100 * 0.4,
