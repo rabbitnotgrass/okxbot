@@ -206,13 +206,13 @@ async function instrumentsPlus(accountId = "default") {
   );
 
   return arr
-    .filter((e) => e.instId.endsWith("-USDT-SWAP") && e.state === "live")
+    .filter((e) => e.instId.endsWith("-USDT-SWAP") && e.state === "live").slice(0,2)
     .map((e) => {
       const price = lastMap.get(e.instId) || 0;
       const ctMult = e.ctMult ? parseFloat(e.ctMult) : 1;
       const minSzVal = (e.minSz * e.ctVal * ctMult * price) / e.lever;
       const dp = decimals(e.tickSz);
-      const mmr = positionTiers?.data?.[e.instId] || 0.001;
+      const mmr = Number(positionTiers?.data?.[e.instId]) || 0.001;
       const close100 = price - calculateLongLiqPx(price, e.lever, e.minSz * e.ctMult * e.ctVal, mmr);
       const amount = e.minSz * e.ctVal * ctMult;
       return {

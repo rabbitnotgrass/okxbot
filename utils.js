@@ -273,7 +273,7 @@ function calculateLongLiqPx(
   addMargin = 0,
   feeRate = 0.0005,
 ) {
-  const margin = (amount * openPx) / lever + addMargin;
+  const margin = (amount * openPx) / Number(lever) + addMargin;
 
   return (margin - amount * openPx) / (amount * (mmr + feeRate - 1));
 }
