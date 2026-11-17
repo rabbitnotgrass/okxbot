@@ -229,6 +229,7 @@ async function instrumentsPlus(accountId = "default") {
         close30: close100 * 0.3,
         close40: close100 * 0.4,
         close50: close100 * 0.5,
+        close20Old: price * 0.2 / e.lever,
         mmr: parseFloat(mmr),
       };
     });
