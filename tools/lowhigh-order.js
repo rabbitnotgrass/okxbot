@@ -65,12 +65,12 @@ async function main() {
 
         if (
           lowhighItem.side == "buy" &&
-          Number(coinObj.markPx) < lowhighItem.price
+          Number(coinObj.markPx) < lowhighItem.price - coinObj.close10
         ) {
           coinObj.close100 = coinObj.markPx - calculateLongLiqPx(coinObj.markPx, coinObj.lever, coinObj.amount, coinObj.mmr);
-          coinObj.close30 = coinObj.close100 * 0.3;
+          coinObj.close20 = coinObj.close100 * 0.2;
           info.clOrdId = `${coinObj.clOrdIdPrefix}low${lowhighItem.side}`;
-          info.px = (Number(coinObj.markPx) - coinObj.close30).toFixed(
+          info.px = (Number(coinObj.markPx) - coinObj.close20).toFixed( 
             coinObj.dp,
           );
           info.sz = coinObj.minSz * (Math.floor(lowhighItem.count / 3) + 1);
@@ -88,13 +88,13 @@ async function main() {
           console.log("redis内更改信息", lowhighItem);
         } else if (
           lowhighItem.side == "sell" &&
-          Number(coinObj.markPx) >= lowhighItem.price
+          Number(coinObj.markPx) >= lowhighItem.price + coinObj.close10
         ) {
           coinObj.close100 = coinObj.markPx - calculateLongLiqPx(coinObj.markPx, coinObj.lever, coinObj.amount, coinObj.mmr);
-          coinObj.close30 = coinObj.close100 * 0.3;
+          coinObj.close20 = coinObj.close100 * 0.2;
           // 下单处理
           info.clOrdId = `${coinObj.clOrdIdPrefix}high${lowhighItem.side}`;
-          info.px = (Number(coinObj.markPx) + coinObj.close30).toFixed(
+          info.px = (Number(coinObj.markPx) + coinObj.close20).toFixed(
             coinObj.dp,
           );
           info.sz = coinObj.minSz * (Math.floor(lowhighItem.count / 3) + 1);
