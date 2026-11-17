@@ -25,7 +25,7 @@ async function refreshPositionTiers() {
   const list = await instruments();
   const insts = list.filter(
     (e) => e.ctType === "linear" && e.settleCcy === "USDT" && e.state === "live"
-  ).slice(0,3);
+  );
 
   // 2. 逐个请求
   const data = {}; // { [instId]: tier[] }
