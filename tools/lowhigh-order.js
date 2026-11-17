@@ -1,12 +1,9 @@
 // 自动追最高最低
 require("dotenv").config();
 const { Redis } = require("@upstash/redis");
-const {createSocket} = require("../utils");
+const { createSocket } = require("../utils");
 
-const {
-  instrumentsPlus,
-  order,
-} = require("../okxapis");
+const { instrumentsPlus, order } = require("../okxapis");
 const redis = Redis.fromEnv();
 
 let publicSocket;
@@ -28,7 +25,7 @@ async function main() {
   console.log(lowhighArr);
   const coinBaseArr = await instrumentsPlus();
   const coinMap = new Map(coinBaseArr.map((coin) => [coin.instId, coin]));
-  if(lowhighArr.length == 0) {
+  if (lowhighArr.length == 0) {
     return;
   }
   publicSocket = createSocket({
@@ -70,57 +67,50 @@ async function main() {
           lowhighItem.side == "buy" &&
           Number(coinObj.markPx) <= lowhighItem.price
         ) {
-                  coinObj.close20 = coinObj.markPx * 0.2/coinObj.lever;
-        coinObj.close100 = coinObj.markPx/coinObj.lever;
-          console.log("buy low price", lowhighItem, coinObj.markPx);
+          coinObj.close20 = (coinObj.markPx * 0.2) / coinObj.lever;
+          coinObj.close100 = coinObj.markPx / coinObj.lever;
           info.clOrdId = `${coinObj.clOrdIdPrefix}low${lowhighItem.side}`;
           info.px = (Number(coinObj.markPx) - coinObj.close20).toFixed(
             coinObj.dp,
           );
           info.sz = coinObj.minSz * (Math.floor(lowhighItem.count / 3) + 1);
-          order(info, "accountA");
-          lowhighItem.price = (
-            info.px -
-            coinObj.close100
-          ).toFixed(coinObj.dp);
+          console.log("下限单信息", info)
+          order(info, "accountA").then((res) => console.log(res));
+          lowhighItem.price = (info.px - coinObj.close100).toFixed(coinObj.dp);
           redis.hset(process.env.OKXLOWHIGH, {
             [lowhighItem.instId]: JSON.stringify({
               side: lowhighItem.side,
               price: lowhighItem.price,
-              count: lowhighItem.count + 1
+              count: lowhighItem.count + 1,
             }),
           });
-          // 下单处理
 
-          console.log("buy low price", lowhighItem);
+          console.log("redis内更改信息", lowhighItem);
         } else if (
           lowhighItem.side == "sell" &&
           Number(coinObj.markPx) >= lowhighItem.price
         ) {
-                  coinObj.close20 = coinObj.markPx * 0.2/coinObj.lever;
-        coinObj.close100 = coinObj.markPx/coinObj.lever;
+          coinObj.close20 = (coinObj.markPx * 0.2) / coinObj.lever;
+          coinObj.close100 = coinObj.markPx / coinObj.lever;
           // 下单处理
           info.clOrdId = `${coinObj.clOrdIdPrefix}high${lowhighItem.side}`;
           info.px = (Number(coinObj.markPx) + coinObj.close20).toFixed(
             coinObj.dp,
           );
           info.sz = coinObj.minSz * (Math.floor(lowhighItem.count / 3) + 1);
-          order(info, "accountA");
+          order(info, "accountA").then((res) => console.log(res));
           console.log("sell high price", lowhighItem, coinObj.markPx);
-          lowhighItem.price = (
-            info.px +
-            coinObj.close100
-          ).toFixed(coinObj.dp);
+          lowhighItem.price = (info.px + coinObj.close100).toFixed(coinObj.dp);
           redis.hset(
             process.env.OKXLOWHIGH,
             lowhighItem.instId,
             JSON.stringify({
               side: lowhighItem.side,
               price: lowhighItem.price,
-              count: lowhighItem.count + 1
+              count: lowhighItem.count + 1,
             }),
           );
-          
+
           console.log("sell high price", lowhighItem);
         }
       } else if (channel == "tickers") {
@@ -136,15 +126,15 @@ async function main() {
   setInterval(async () => {
     const lowhighObj = await redis.hgetall(process.env.OKXLOWHIGH);
     lowhighArr = Object.entries(lowhighObj || {}).map(([instId, value]) => {
-    const data = typeof value === "string" ? JSON.parse(value) : value;
+      const data = typeof value === "string" ? JSON.parse(value) : value;
 
-    return {
-      instId,
-      side: data.side,
-      price: Number(data.price),
-      count: data.count ? Number(data.count) : 0,
-    };
-  });
+      return {
+        instId,
+        side: data.side,
+        price: Number(data.price),
+        count: data.count ? Number(data.count) : 0,
+      };
+    });
   }, 1000 * 60);
 }
 
