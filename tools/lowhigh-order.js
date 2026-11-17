@@ -62,7 +62,7 @@ async function main() {
       };
       if (channel == "mark-price") {
         coinObj.markPx = data.data[0].markPx;
-        console.log(coinObj.instId, coinObj.close10, coinObj.markPx)
+        console.log(coinObj.instId, coinObj.close10,lowhighItem.price, coinObj.markPx, lowhighItem.price - coinObj.close10)
         if (
           lowhighItem.side == "buy" &&
           Number(coinObj.markPx) < lowhighItem.price - coinObj.close10
