@@ -1245,74 +1245,85 @@
         .join("");
     }
 
-    async function refresh() {
-      refreshBtn.disabled = true;
-      setStatus("加载中...");
-      try {
-        const list = (await accountPositions()) || [];
-        console.log("原始持仓数据:", positionQueues);
-        for (const p of list) {
-          let { bar } = getPositionBar(p.cTime);
-          let historyCandlesData = await historyCandles(
-            p.instId,
-            bar,
-            300,
-            p.cTime,
-          );
-          
+async function refresh() {
+  refreshBtn.disabled = true;
+  setStatus("加载中...");
 
-          let { highest, lowest } = calculateKlineHighLow(historyCandlesData);
-          console.log(highest, lowest)
-          if (p.pos < 0) {
-            [highest, lowest] = [lowest, highest];
-            highest.radio = (
-              ((Number(p.avgPx) - Number(highest.price) ) / Number(p.avgPx)) *
-              p.lever *
-              100
-            ).toFixed(0);
-            lowest.radio = (
-              (( Number(p.avgPx) - Number(lowest.price) ) / Number(p.avgPx)) *
-              p.lever *
-              100 
-            ).toFixed(0);
-          } else {
-            highest.radio = (
-              ((Number(highest.price) - Number(p.avgPx)) / Number(p.avgPx)) *
-              p.lever *
-              100
-            ).toFixed(0);
-            lowest.radio = (
-              ((   Number(lowest.price) - Number(p.avgPx)) / Number(p.avgPx)) *
-              p.lever *
-              100 
-            ).toFixed(0);
-          }
-        
+  try {
+    const list = (await accountPositions()) || [];
 
-          highest.timeToNow = formatTimeDiff(p.cTime, highest.timestamp);
-          lowest.timeToNow = formatTimeDiff(p.cTime, lowest.timestamp);
+    console.log("原始持仓数据:", positionQueues);
 
-          console.log("最高:", highest);
-          console.log("最低:", lowest);
-          p.highest = highest;
-          p.lowest = lowest;
-          p.cTimeToNow = formatTimeDiff(p.cTime);
-          p.positionCheck =
-            positionQueues.get(p.instId)?.lastTriggeredDirection ==
-            "low-to-high"
-              ? "🟩"
-              : "🟥";
+    await Promise.all(
+      list.map(async (p) => {
+        const { bar } = getPositionBar(p.cTime);
+
+        const historyCandlesData = await historyCandles(
+          p.instId,
+          bar,
+          300,
+          p.cTime,
+        );
+
+        let { highest, lowest } = calculateKlineHighLow(historyCandlesData);
+
+        if (!highest || !lowest) return;
+
+        const avgPx = Number(p.avgPx);
+        const lever = Number(p.lever);
+
+        if (p.pos < 0) {
+          [highest, lowest] = [lowest, highest];
+
+          highest.radio = (
+            ((avgPx - Number(highest.price)) / avgPx) *
+            lever *
+            100
+          ).toFixed(0);
+
+          lowest.radio = (
+            ((avgPx - Number(lowest.price)) / avgPx) *
+            lever *
+            100
+          ).toFixed(0);
+        } else {
+          highest.radio = (
+            ((Number(highest.price) - avgPx) / avgPx) *
+            lever *
+            100
+          ).toFixed(0);
+
+          lowest.radio = (
+            ((Number(lowest.price) - avgPx) / avgPx) *
+            lever *
+            100
+          ).toFixed(0);
         }
 
-        render(list);
-        setStatus("更新于 " + new Date().toLocaleTimeString());
-      } catch (err) {
-        console.error("刷新持仓失败:", err);
-        setStatus("加载失败: " + (err.message || err), "err");
-      } finally {
-        refreshBtn.disabled = false;
-      }
-    }
+        highest.timeToNow = formatTimeDiff(p.cTime, highest.timestamp);
+        lowest.timeToNow = formatTimeDiff(p.cTime, lowest.timestamp);
+
+        p.highest = highest;
+        p.lowest = lowest;
+        p.cTimeToNow = formatTimeDiff(p.cTime);
+
+        p.positionCheck =
+          positionQueues.get(p.instId)?.lastTriggeredDirection === "low-to-high"
+            ? "🟩"
+            : "🟥";
+      })
+    );
+
+    render(list);
+    setStatus("更新于 " + new Date().toLocaleTimeString());
+
+  } catch (err) {
+    console.error("刷新持仓失败:", err);
+    setStatus("加载失败: " + (err.message || err), "err");
+  } finally {
+    refreshBtn.disabled = false;
+  }
+}
 
     tbody.addEventListener("click", async (e) => {
       // 找到当前点击的持仓行

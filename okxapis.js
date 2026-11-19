@@ -49,6 +49,23 @@ async function signedPost(
   });
 }
 
+// 获取合约持仓量历史 https://www.okx.com/docs-v5/zh/#trading-statistics-rest-api-get-contract-open-interest-history
+async function openInterestHistory(params, accountId = "default") {
+  const qs = new URLSearchParams();
+
+  qs.set("instId", params.instId);
+  qs.set("period", params.period);
+  if (params.before != null) qs.set("before", params.before);
+  if (params.after != null) qs.set("after", params.after);
+  if (params.limit != null) qs.set("limit", String(params.limit));
+
+  const queryStr = qs.toString();
+  const apiUrl = `/trading-stat/open-interest-history?${queryStr}`;
+
+  return signedGet(apiUrl, accountId);
+}
+
+
 // 历史 K 线
 async function historyCandles(
   item,
@@ -88,7 +105,7 @@ async function markPriceCandles(
   );
 }
 
-// 最新 K 线
+// 最新 K 线 after是指某个时间节点之后数据
 async function candles(item, bar, limit, before, after, accountId = "default") {
   const instId = `${item}`;
   const beforeParam = before ? `&before=${before}` : "";
@@ -349,6 +366,7 @@ async function cancelBatchOrders(clOrdIdArr, accountId = "default") {
 
 // 查看持仓 https://www.okx.com/docs-v5/zh/#trading-account-rest-api-get-positions
 // 强平价格 liqPx
+// 收益率 uplRatio
 async function positions(instId, accountId = "default") {
   const instIdParams = instId ? `?instId=${instId}` : "";
   const apiUrl = `/account/positions${instIdParams}`;
@@ -489,4 +507,5 @@ module.exports = {
   decimals,
   tradeOrderAlgoGet,
   tradeCancelAlgos,
+  openInterestHistory
 };
