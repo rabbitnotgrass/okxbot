@@ -3,14 +3,14 @@ require("dotenv").config();
 const WebSocket = require("ws");
 const sha256 = require("crypto-js/hmac-sha256");
 const Base64 = require("crypto-js/enc-base64");
-const { Redis } = require("@upstash/redis");
+const { getRedis } = require("./redis/util");
 
 console.log("port: ", process.env.PORT);
 
 const { instrumentsPlus, tickers, order } = require("./okxapis");
 const { calculateLongLiqPx } = require("./utils");
 
-const redis = Redis.fromEnv();
+let redis;
 
 let coinBaseArr = []; // 合约列表
 let coinMap;
@@ -221,12 +221,6 @@ async function executePinOrder(
   threshold,
   candleTime,
 ) {
-  const skipSet = await redis.smembers(process.env.OKXPINSKIP);
-
-  if (skipSet.includes(instId)) {
-    console.log(`插针合约 ${instId} 在 skip 列表中，跳过`);
-    return;
-  }
   const cooldownKey = `okx:pin:cooldown:${instId.replaceAll("-", "")}`;
 
   // Redis 原子锁：只有第一次触发能获得锁
@@ -274,6 +268,7 @@ async function executePinOrder(
 }
 
 async function main() {
+  redis = await getRedis();
   coinBaseArr = await instrumentsPlus();
   coinMap = new Map(coinBaseArr.map((coin) => [coin.instId, coin]));
   const coinTickers = await tickers();
