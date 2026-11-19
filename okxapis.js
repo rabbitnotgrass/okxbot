@@ -60,7 +60,7 @@ async function openInterestHistory(params, accountId = "default") {
   if (params.limit != null) qs.set("limit", String(params.limit));
 
   const queryStr = qs.toString();
-  const apiUrl = `/trading-stat/open-interest-history?${queryStr}`;
+  const apiUrl = `/rubik/stat/contracts/open-interest-history?${queryStr}`;
 
   return signedGet(apiUrl, accountId);
 }
