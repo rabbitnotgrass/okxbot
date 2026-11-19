@@ -269,6 +269,7 @@ async function executePinOrder(
 
 async function main() {
   redis = await getRedis();
+  console.log("redis",redis);
   coinBaseArr = await instrumentsPlus();
   coinMap = new Map(coinBaseArr.map((coin) => [coin.instId, coin]));
   const coinTickers = await tickers();
@@ -408,6 +409,7 @@ async function main() {
       const confirmed = data.data[0][8];
 
       if (cha > coinObj.close30 && confirmed == 1) {
+
         coinObj.close30 = calculateLongLiqPx(close, coinObj.lever, coinObj.amount, coinObj.mmr);
         const pinSide = getPinSide(open, high, low, close);
         console.log(open, high, low, close, cha, coinObj.close20);
