@@ -4,6 +4,7 @@ const WebSocket = require("ws");
 const sha256 = require("crypto-js/hmac-sha256");
 const Base64 = require("crypto-js/enc-base64");
 const { getRedis } = require("./redis/util");
+const pinDB = require("./pin-database");
 
 console.log("port: ", process.env.PORT);
 
@@ -405,15 +406,14 @@ async function main() {
       if (data?.arg?.channel != "candle1s" || !data?.data) return;
 
       const instId = data.arg.instId;
-      const [, open, high, low, close] = data.data[0];
+      const [ts, open, high, low, close, vol, volCcy, volCcyQuote, confirmed] = data.data[0];
       const cha = high - low;
       const coinObj = coinMap.get(instId);
       if (!coinObj) return; // 阈值没算出来就不下单
 
-      const confirmed = data.data[0][8];
 
       if (cha > coinObj.close30 && confirmed == 1) {
-
+        pinDB.insert(instId, open, high, low, close, vol, volCcy, volCcyQuote, Number(ts));
         coinObj.close30 = calculateLongLiqPx(close, coinObj.lever, coinObj.amount, coinObj.mmr);
         const pinSide = getPinSide(open, high, low, close);
         console.log(open, high, low, close, cha, coinObj.close20);
