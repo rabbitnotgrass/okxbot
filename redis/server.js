@@ -3,12 +3,12 @@ require("dotenv").config();
 
 const http = require("http");
 const { getRedis } = require("./util");
-const pinDB = require("../pinUtils");
+const pinDB = require("./pinUtils");
 
 const PORT = Number(process.env.REDIS_HTTP_PORT || 3001);
 const HOST = process.env.REDIS_HTTP_HOST || "0.0.0.0";
 
-// 返回 JSON 数据
+// 统一返回 JSON
 function sendJson(res, statusCode, data) {
   res.writeHead(statusCode, {
     "Content-Type": "application/json; charset=utf-8",
@@ -46,155 +46,222 @@ function readBody(req) {
   });
 }
 
-// 验证非负整数参数
-function parseInteger(value, defaultValue) {
-  if (value === null) return defaultValue;
-
-  if (!/^\d+$/.test(value)) {
-    return null;
+// 校验日期格式
+function validateDate(date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "")) {
+    throw new Error("日期格式必须是 YYYY-MM-DD");
   }
 
-  const number = Number(value);
+  const [year, month, day] = date.split("-").map(Number);
+  const check = new Date(Date.UTC(year, month - 1, day));
 
-  if (!Number.isSafeInteger(number)) {
-    return null;
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    throw new Error("无效的日期");
   }
 
-  return number;
+  return date;
 }
 
-// 检查 SQLite 数据库连接
-function checkSQLite() {
-  return pinDB.db.prepare("SELECT 1 AS result").get();
+// 按北京时间计算当天时间范围
+function getBeijingDateRange(date) {
+  validateDate(date);
+
+  const [year, month, day] = date.split("-").map(Number);
+
+  // 北京时间 00:00 对应 UTC 前一天 16:00
+  const start = Date.UTC(year, month - 1, day) - 8 * 60 * 60 * 1000;
+  const end = start + 24 * 60 * 60 * 1000;
+
+  return { start, end };
 }
 
-// 获取 SQLite 插针历史数据
-function getSQLitePins(params) {
-  const instId = params.get("instId");
-  const start = parseInteger(params.get("start"), null);
-  const end = parseInteger(params.get("end"), null);
-  const analyse = params.get("analyse");
+// 自动识别数据库时间戳是秒还是毫秒
+function getTimestampScale() {
+  const row = pinDB.db.prepare(
+    "SELECT MAX(ts) AS latest FROM pins"
+  ).get();
 
-  // 默认返回 100 条，最多返回 1000 条
-  const limit = parseInteger(params.get("limit"), 100);
-  const offset = parseInteger(params.get("offset"), 0);
+  return Number(row?.latest || 0) > 1e12 ? 1 : 1000;
+}
 
-  // 验证分页参数
-  if (
-    limit === null ||
-    offset === null ||
-    limit < 1 ||
-    limit > 1000
-  ) {
-    throw new Error("分页参数无效，limit 范围为 1-1000");
-  }
-
-  // 验证时间参数
-  if (
-    (params.has("start") && start === null) ||
-    (params.has("end") && end === null)
-  ) {
-    throw new Error("时间参数必须是有效的非负整数时间戳");
-  }
-
-  if (start !== null && end !== null && start > end) {
-    throw new Error("开始时间不能大于结束时间");
-  }
-
-  // 验证分析状态
-  if (
-    analyse !== null &&
-    !["0", "1"].includes(analyse)
-  ) {
-    throw new Error("analyse 只能是 0 或 1");
-  }
-
-  // 动态构建查询条件
-  const conditions = [];
-  const values = [];
-
-  if (instId) {
-    conditions.push("instId = ?");
-    values.push(instId);
-  }
-
-  if (start !== null) {
-    conditions.push("ts >= ?");
-    values.push(start);
-  }
-
-  if (end !== null) {
-    conditions.push("ts <= ?");
-    values.push(end);
-  }
-
-  if (analyse !== null) {
-    conditions.push("analyse = ?");
-    values.push(Number(analyse));
-  }
-
-  const where = conditions.length
-    ? `WHERE ${conditions.join(" AND ")}`
-    : "";
-
-  // 获取符合条件的数据总数
-  const total = pinDB.db.prepare(`
-    SELECT COUNT(*) AS total
-    FROM pins
-    ${where}
-  `).get(...values).total;
-
-  // 获取分页数据，按照时间倒序排列
-  const data = pinDB.db.prepare(`
-    SELECT *
-    FROM pins
-    ${where}
-    ORDER BY ts DESC, id DESC
-    LIMIT ? OFFSET ?
-  `).all(...values, limit, offset);
+// 获取某一天的数据库查询范围
+function getQueryRange(date) {
+  const { start, end } = getBeijingDateRange(date);
+  const scale = getTimestampScale();
 
   return {
-    total,
-    limit,
-    offset,
-    data,
+    start: Math.floor(start / scale),
+    end: Math.floor(end / scale),
+    scale,
   };
 }
 
-// 根据 ID 获取 SQLite 单条插针记录
-function getSQLitePinById(id) {
-  return pinDB.db.prepare(`
-    SELECT *
-    FROM pins
-    WHERE id = ?
-  `).get(id) || null;
-}
+// 获取当天概览统计
+function getPinOverview(date) {
+  const { start, end, scale } = getQueryRange(date);
 
-// 获取 SQLite 数据库统计信息
-function getSQLiteStats() {
-  return pinDB.db.prepare(`
+  const where = "ts >= ? AND ts < ?";
+  const params = [start, end];
+
+  // 总体统计
+  const summary = pinDB.db.prepare(`
     SELECT
       COUNT(*) AS total,
       COUNT(DISTINCT instId) AS instruments,
-      MIN(ts) AS earliest,
-      MAX(ts) AS latest,
-      COALESCE(
-        SUM(CASE WHEN analyse = 1 THEN 1 ELSE 0 END),
-        0
-      ) AS analysed,
-      COALESCE(
-        SUM(CASE WHEN analyse = 0 THEN 1 ELSE 0 END),
-        0
-      ) AS unanalyzed
+      SUM(CASE WHEN analyse = 1 THEN 1 ELSE 0 END) AS analysed,
+      SUM(CASE WHEN COALESCE(analyse, 0) = 0 THEN 1 ELSE 0 END) AS pending
     FROM pins
-  `).get();
+    WHERE ${where}
+  `).get(...params);
+
+  // 合约排行榜
+  const instruments = pinDB.db.prepare(`
+    SELECT
+      instId,
+      COUNT(*) AS total,
+      SUM(CASE WHEN analyse = 1 THEN 1 ELSE 0 END) AS analysed,
+      MAX(ts) AS latest
+    FROM pins
+    WHERE ${where}
+    GROUP BY instId
+    ORDER BY total DESC
+    LIMIT 30
+  `).all(...params);
+
+  // 每小时记录数量
+  const hourlyRows = pinDB.db.prepare(`
+    SELECT
+      CAST(strftime(
+        '%H',
+        datetime(
+          CASE WHEN ? = 1 THEN ts ELSE ts / 1000 END,
+          'unixepoch',
+          '+8 hours'
+        )
+      ) AS INTEGER) AS hour,
+      COUNT(*) AS total
+    FROM pins
+    WHERE ${where}
+    GROUP BY hour
+    ORDER BY hour
+  `).all(scale, ...params);
+
+  const hourlyMap = new Map(
+    hourlyRows.map(item => [Number(item.hour), Number(item.total)])
+  );
+
+  const hourly = Array.from({ length: 24 }, (_, hour) => ({
+    hour,
+    total: hourlyMap.get(hour) || 0,
+  }));
+
+  // 价格区间幅度分布
+  const amplitudeRows = pinDB.db.prepare(`
+    SELECT
+      CASE
+        WHEN CAST(o AS REAL) <= 0 THEN -1
+        WHEN (CAST(h AS REAL) - CAST(l AS REAL))
+          / CAST(o AS REAL) * 100 < 0.1 THEN 0
+        WHEN (CAST(h AS REAL) - CAST(l AS REAL))
+          / CAST(o AS REAL) * 100 < 0.3 THEN 1
+        WHEN (CAST(h AS REAL) - CAST(l AS REAL))
+          / CAST(o AS REAL) * 100 < 0.5 THEN 2
+        WHEN (CAST(h AS REAL) - CAST(l AS REAL))
+          / CAST(o AS REAL) * 100 < 1 THEN 3
+        ELSE 4
+      END AS bucket,
+      COUNT(*) AS total
+    FROM pins
+    WHERE ${where}
+    GROUP BY bucket
+  `).all(...params);
+
+  const amplitudeLabels = [
+    "0% - 0.1%",
+    "0.1% - 0.3%",
+    "0.3% - 0.5%",
+    "0.5% - 1%",
+    "1% 以上",
+  ];
+
+  const amplitudeMap = new Map(
+    amplitudeRows.map(item => [
+      Number(item.bucket),
+      Number(item.total),
+    ])
+  );
+
+  const amplitude = amplitudeLabels.map((label, index) => ({
+    label,
+    total: amplitudeMap.get(index) || 0,
+  }));
+
+  return {
+    date,
+    timezone: "Asia/Shanghai",
+    timestampUnit: scale === 1 ? "seconds" : "milliseconds",
+    summary: {
+      total: Number(summary.total || 0),
+      instruments: Number(summary.instruments || 0),
+      analysed: Number(summary.analysed || 0),
+      pending: Number(summary.pending || 0),
+    },
+    instruments,
+    hourly,
+    amplitude,
+  };
+}
+
+// 获取某一天、某个合约的记录
+function getPinList(date, instId, limit = 3000) {
+  if (!instId) {
+    throw new Error("缺少 instId 参数");
+  }
+
+  const { start, end } = getQueryRange(date);
+
+  const safeLimit = Math.min(
+    Math.max(Number(limit) || 3000, 1),
+    5000
+  );
+
+  const rows = pinDB.db.prepare(`
+    SELECT
+      id,
+      instId,
+      o,
+      h,
+      l,
+      c,
+      vol,
+      volCcy,
+      volCcyQuote,
+      ts,
+      analyse
+    FROM pins
+    WHERE ts >= ?
+      AND ts < ?
+      AND instId = ?
+    ORDER BY ts ASC, id ASC
+    LIMIT ?
+  `).all(start, end, instId, safeLimit);
+
+  return {
+    date,
+    instId,
+    total: rows.length,
+    rows,
+  };
 }
 
 // 启动 HTTP 服务
 function startServer() {
   const server = http.createServer(async (req, res) => {
-
-    // 处理跨域预检请求
+    // 跨域预检
     if (req.method === "OPTIONS") {
       res.writeHead(204, {
         "Access-Control-Allow-Origin": "*",
@@ -205,26 +272,20 @@ function startServer() {
       return res.end();
     }
 
-    const pathname = new URL(
-      req.url,
-      `http://${req.headers.host || "localhost"}`
-    ).pathname;
+    const url = new URL(req.url, `http://${req.headers.host}`);
+    const pathname = url.pathname;
 
     try {
-
       // Redis 健康检查
       if (req.method === "GET" && pathname === "/health") {
         const redis = await getRedis();
-        const result = await redis.ping();
-
-        return sendJson(res, 200, result);
+        return sendJson(res, 200, await redis.ping());
       }
 
-      // Redis 原生命令接口
+      // Redis 原生命令
       if (req.method === "POST" && pathname === "/redis") {
         const { command, args = [] } = await readBody(req);
 
-        // 验证 Redis 命令名称
         if (
           typeof command !== "string" ||
           !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(command)
@@ -234,7 +295,6 @@ function startServer() {
           });
         }
 
-        // 验证 Redis 命令参数
         if (
           !Array.isArray(args) ||
           args.some(arg =>
@@ -248,7 +308,6 @@ function startServer() {
 
         const redis = await getRedis();
 
-        // 执行 Redis 原生命令
         const result = await redis.sendCommand([
           command.toUpperCase(),
           ...args.map(String),
@@ -259,72 +318,136 @@ function startServer() {
 
       // SQLite 健康检查
       if (req.method === "GET" && pathname === "/sqlite/health") {
-        const result = checkSQLite();
+        const result = pinDB.db.prepare("SELECT 1 AS ok").get();
 
         return sendJson(res, 200, {
           status: "ok",
-          database: "sqlite",
-          result,
+          database: result.ok === 1,
         });
       }
 
-      // SQLite 获取插针历史数据
-      if (req.method === "GET" && pathname === "/sqlite/pins") {
-        const params = new URL(
-          req.url,
-          `http://${req.headers.host || "localhost"}`
-        ).searchParams;
+      // SQLite 单日插针概览
+      if (req.method === "GET" && pathname === "/sqlite/pin/overview") {
+        const date = url.searchParams.get("date");
 
-        const result = getSQLitePins(params);
-
-        return sendJson(res, 200, result);
+        return sendJson(res, 200, getPinOverview(date));
       }
 
-      // SQLite 根据 ID 获取单条插针数据
-      if (
-        req.method === "GET" &&
-        /^\/sqlite\/pins\/\d+$/.test(pathname)
-      ) {
-        const id = Number(pathname.split("/").pop());
+      // SQLite 单日、指定合约记录
+      if (req.method === "GET" && pathname === "/sqlite/pin/list") {
+        const date = url.searchParams.get("date");
+        const instId = url.searchParams.get("instId");
+        const limit = url.searchParams.get("limit");
 
-        if (!Number.isSafeInteger(id) || id < 1) {
-          return sendJson(res, 400, {
-            error: "无效的 ID",
+        return sendJson(
+          res,
+          200,
+          getPinList(date, instId, limit)
+        );
+      }
+
+      // 兼容旧的 SQLite 全量查询接口
+      if (req.method === "GET" && pathname === "/sqlite/pins") {
+        const instId = url.searchParams.get("instId");
+        const start = url.searchParams.get("start");
+        const end = url.searchParams.get("end");
+        const analyse = url.searchParams.get("analyse");
+        const limit = Math.min(
+          Math.max(Number(url.searchParams.get("limit")) || 100, 1),
+          1000
+        );
+        const offset = Math.max(
+          Number(url.searchParams.get("offset")) || 0,
+          0
+        );
+
+        const conditions = [];
+        const params = [];
+
+        if (instId) {
+          conditions.push("instId = ?");
+          params.push(instId);
+        }
+
+        if (start !== null) {
+          conditions.push("ts >= ?");
+          params.push(Number(start));
+        }
+
+        if (end !== null) {
+          conditions.push("ts <= ?");
+          params.push(Number(end));
+        }
+
+        if (analyse !== null) {
+          conditions.push("analyse = ?");
+          params.push(Number(analyse));
+        }
+
+        const where = conditions.length
+          ? `WHERE ${conditions.join(" AND ")}`
+          : "";
+
+        const rows = pinDB.db.prepare(`
+          SELECT *
+          FROM pins
+          ${where}
+          ORDER BY ts DESC, id DESC
+          LIMIT ? OFFSET ?
+        `).all(...params, limit, offset);
+
+        return sendJson(res, 200, {
+          total: rows.length,
+          data: rows,
+        });
+      }
+
+      // 根据 ID 获取单条记录
+      const pinMatch = pathname.match(/^\/sqlite\/pins\/(\d+)$/);
+
+      if (req.method === "GET" && pinMatch) {
+        const row = pinDB.db.prepare(
+          "SELECT * FROM pins WHERE id = ?"
+        ).get(Number(pinMatch[1]));
+
+        if (!row) {
+          return sendJson(res, 404, {
+            error: "记录不存在",
           });
         }
 
-        const result = getSQLitePinById(id);
-
-        return sendJson(res, 200, result);
+        return sendJson(res, 200, row);
       }
 
-      // SQLite 获取数据统计信息
+      // SQLite 数据库统计
       if (req.method === "GET" && pathname === "/sqlite/stats") {
-        const result = getSQLiteStats();
+        const result = pinDB.db.prepare(`
+          SELECT
+            COUNT(*) AS total,
+            COUNT(DISTINCT instId) AS instruments
+          FROM pins
+        `).get();
 
         return sendJson(res, 200, result);
       }
 
-      // 未匹配到任何接口
       return sendJson(res, 404, {
         error: "接口不存在",
       });
 
     } catch (err) {
-      console.error("HTTP 服务错误:", err.message);
+      console.error("HTTP 服务错误:", err);
 
-      return sendJson(res, 500, {
-        error: err.message,
+      return sendJson(res, 400, {
+        error: err.message || "请求失败",
       });
     }
   });
 
-  // 监听 HTTP 端口
   server.listen(PORT, HOST, () => {
-    console.log(`Redis HTTP 服务已启动: http://${HOST}:${PORT}`);
+    console.log(`Redis / SQLite HTTP 服务已启动: http://${HOST}:${PORT}`);
   });
 
-  // 监听 HTTP 服务错误
   server.on("error", err => {
     console.error("HTTP Server 错误:", err);
   });
@@ -332,12 +455,10 @@ function startServer() {
   return server;
 }
 
-// 直接运行当前文件时启动服务
 if (require.main === module) {
   startServer();
 }
 
-// 导出启动方法
 module.exports = {
   startServer,
 };
