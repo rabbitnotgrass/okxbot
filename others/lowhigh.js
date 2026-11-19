@@ -1,9 +1,9 @@
-// index.js
+// 定时获取周期内最高最低，废弃版本
 require("dotenv").config();
 const { Redis } = require("@upstash/redis");
 const redis = Redis.fromEnv();
 
-const { instrumentsPlus, tickers, candles, historyCandles, fetchOkxCandles } = require("./okxapis");
+const { instrumentsPlus, tickers, candles, historyCandles, fetchOkxCandles } = require("../okxapis");
 
 // ------------------------- 固定参数 -------------------------
 const BAR = "1m";

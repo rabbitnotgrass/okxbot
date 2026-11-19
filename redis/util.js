@@ -4,7 +4,7 @@ const { createClient } = require("redis");
 
 const redis = createClient({
   socket: {
-    host: "127.0.0.1",
+    host: "47.85.207.55",
     port: 6379,
   },
   password: "123456",

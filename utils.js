@@ -278,6 +278,8 @@ function calculateLongLiqPx(
   return (margin - amount * openPx) / (amount * (mmr + feeRate - 1));
 }
 
+
+
 module.exports = {
   createSocket,
   createLoginMessage,
