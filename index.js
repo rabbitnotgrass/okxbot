@@ -224,10 +224,14 @@ async function executePinOrder(
   const cooldownKey = `okx:pin:cooldown:${instId.replaceAll("-", "")}`;
 
   // Redis 原子锁：只有第一次触发能获得锁
-  const lock = await redis.set(cooldownKey, Date.now().toString(), {
-    nx: true,
-    ex: PIN_COOLDOWN_SECONDS,
-  });
+const lock = await redis.set(
+  cooldownKey,
+  Date.now().toString(),
+  {
+    NX: true,
+    EX: PIN_COOLDOWN_SECONDS,
+  },
+);
 
   // 已经触发过，5分钟内不再交易
   if (lock !== "OK") {
@@ -236,10 +240,12 @@ async function executePinOrder(
   }
 
   // 记录插针时间
-  await redis.zadd("okx:pin", {
+await redis.zAdd("okx:pin", [
+  {
     score: Date.now(),
-    member: instId,
-  });
+    value: instId,
+  },
+]);
 
   const clOrdId = `pin${coinObj.clOrdIdPrefix}${pinSide}`;
 
@@ -269,7 +275,6 @@ async function executePinOrder(
 
 async function main() {
   redis = await getRedis();
-  console.log("redis",redis);
   coinBaseArr = await instrumentsPlus();
   coinMap = new Map(coinBaseArr.map((coin) => [coin.instId, coin]));
   const coinTickers = await tickers();
