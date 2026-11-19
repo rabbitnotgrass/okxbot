@@ -277,7 +277,6 @@ async function main() {
 
   for (const coinBase of coinBaseArr) {
     const { instId, minSzVal, close20, close20Old } = coinBase;
-    console.log(instId, minSzVal, close20, close20Old);
     const ticker = tickerMap.get(instId);
     // 没行情的跳过；askPx 为空时用 last 兜底
     const px = Number(ticker?.askPx) || Number(ticker?.last);
