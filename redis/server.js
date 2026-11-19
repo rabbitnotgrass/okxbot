@@ -2,6 +2,7 @@
 require('dotenv')
 const http = require("http");
 const { getRedis } = require("./util");
+const pinDB = require("./pinUtils");
 
 const PORT = Number(process.env.REDIS_HTTP_PORT || 3001);
 const HOST = process.env.REDIS_HTTP_HOST || "0.0.0.0";
