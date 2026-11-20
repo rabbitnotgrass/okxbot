@@ -73,6 +73,9 @@ async function main() {
             coinObj.dp,
           );
           info.sz = coinObj.minSz * (Math.floor(lowhighItem.count / 6) + 1);
+          if(coinObj.minszVal * info.sz > 0.2) {
+            info.sz = coinObj.minSz;
+          }
           console.log("下限单信息", info, coinObj.markPx);
           order(info, "accountA").then((res) => console.log(res));
           lowhighItem.price = (info.px - coinObj.close100).toFixed(coinObj.dp);
