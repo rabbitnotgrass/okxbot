@@ -541,7 +541,6 @@
       `${okxApiUrlBase}/market/history-candles?instId=${instId}&bar=${bar}&limit=${limit}&before=${before}`,
     );
     let jsonResp = await resp.json();
-    console.log("history candles", jsonResp);
     return jsonResp.data;
   };
 
@@ -803,6 +802,33 @@
       #lh-panel .lh-toggle { color: #8b90a0; font-size: 12px; }
       #lh-panel .lh-body { padding: 10px 12px 12px; }
       #lh-panel.collapsed .lh-body { display: none; }
+      /* 折叠时变成左右两侧的竖向窄条 */
+#lh-panel.collapsed {
+  width: 40px;
+  max-width: 40px;
+}
+
+#lh-panel.collapsed .lh-head {
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 6px;
+  border-bottom: none;
+}
+
+#lh-panel.collapsed .lh-title,
+#lh-panel.collapsed .lh-toggle {
+  writing-mode: vertical-rl;
+  white-space: nowrap;
+}
+
+#lh-panel.collapsed .lh-title {
+  gap: 4px;
+}
+
+#lh-panel.collapsed .lh-count {
+  writing-mode: horizontal-tb;
+}
       #lh-panel .lh-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
       #lh-panel .lh-status { font-size: 12px; color: #8b90a0; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #lh-panel .lh-status.err { color: #ff6b6b; }
@@ -830,7 +856,7 @@
 #lh-panel .lh-btn.lh-sell:hover { background: rgba(255,107,109,0.18); }
 #lh-panel .lh-status.ok { color: #1fd68f; }
       #lh-panel .lh-wrap {
-        max-height: 320px; overflow: auto;
+        max-height: 520px; overflow: auto;
         border: 1px solid rgba(255,255,255,0.06); border-radius: 8px;
       }
       #lh-panel .lh-wrap::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -881,6 +907,27 @@
   #pin-panel { left: auto; right: 16px; bottom: auto; top: 16px; width: 420px; }
   #pin-panel .lh-status { max-width: 260px; }
   #pin-panel .lh-wrap { max-height: 280px; }
+    /* 折叠位置：新高新低在左下，持仓在右下，Pin 在右上 */
+  #lh-panel.collapsed {
+    left: 0;
+    right: auto;
+    bottom: 16px;
+    top: auto;
+  }
+
+  #pos-panel.collapsed {
+    left: auto;
+    right: 0;
+    bottom: 16px;
+    top: auto;
+  }
+
+  #pin-panel.collapsed {
+    left: auto;
+    right: 0;
+    top: 16px;
+    bottom: auto;
+  }
 `;
     document.head.appendChild(style);
   }
@@ -1233,10 +1280,10 @@
             <td class="lh-inst">${escapeHtml(base)}<small></small></td>
             <td><span class="lh-tag ${isLong(p) ? "lh-up" : "lh-down"}">${isLong(p) ? "多" : "空"}</span></td>
             <td>${escapeHtml(p.cTimeToNow)}</td>
-            <td>${escapeHtml(p.highest.timeToNow)}（${p.highest.radio}%）</td>
-            <td>${escapeHtml(p.lowest.timeToNow)}（${p.lowest.radio}%）</td>
+            <td>${escapeHtml(p.highest?.timeToNow || "")}（${p.highest?.radio || ""}%）</td>
+            <td>${escapeHtml(p.lowest?.timeToNow || "")}（${p.lowest?.radio || ""}%）</td>
             <td><span class="lh-tag ${cls}">${upl.toFixed(4)} (${ratio}%)</span></td>
-            <td>${escapeHtml(p.positionCheck)}x</td>
+            <td>${escapeHtml(p.positionCheck || "")}x</td>
             <td>
               <button class="lh-btn lh-sell pos-close">平仓</button>
             </td>
@@ -1472,7 +1519,6 @@ async function refresh() {
         );
         list.sort((a, b) => b.score - a.score); // 最新的在最上面
         
-        console.log(list)
         let hasNewPin = list.find(e => Date.now() - e.score < 1000 * 4);
         if(hasNewPin) {
           audio.play();
@@ -1560,7 +1606,6 @@ async function refresh() {
         if (channel == "positions") {
           for (const position of data.data) {
             if (position.pos == 0) {
-              console.log(position);
               positionQueues.delete(position.instId);
               continue;
             }
@@ -1585,7 +1630,6 @@ async function refresh() {
         }
         instruments = data;
         coinMap = new Map(instruments.map((coin) => [coin.instId, coin]));
-        console.log("instruments", instruments);
       })
       .catch((err) => {
         console.error("获取 okx 合约列表失败:", err);

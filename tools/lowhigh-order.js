@@ -72,7 +72,7 @@ async function main() {
           info.px = (Number(coinObj.markPx) - coinObj.close20).toFixed( 
             coinObj.dp,
           );
-          info.sz = coinObj.minSz * (Math.floor(lowhighItem.count / 3) + 1);
+          info.sz = coinObj.minSz * (Math.floor(lowhighItem.count / 6) + 1);
           console.log("下限单信息", info, coinObj.markPx);
           order(info, "accountA").then((res) => console.log(res));
           lowhighItem.price = (info.px - coinObj.close100).toFixed(coinObj.dp);
@@ -96,7 +96,7 @@ async function main() {
           info.px = (Number(coinObj.markPx) + coinObj.close20).toFixed(
             coinObj.dp,
           );
-          info.sz = coinObj.minSz * (Math.floor(lowhighItem.count / 3) + 1);
+          info.sz = coinObj.minSz * (Math.floor(lowhighItem.count / 6) + 1);
           order(info, "accountA").then((res) => console.log(res));
           console.log("sell high price", lowhighItem, coinObj.markPx);
           lowhighItem.price = (info.px + coinObj.close100).toFixed(coinObj.dp);
