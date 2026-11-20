@@ -5,6 +5,7 @@ const readline = require("readline");
 const crypto = require("crypto");
 const nodemailer = require("nodemailer");
 const EC = new elliptic.ec("secp256k1");
+const path = require("path");
 
 function deriveEthereumAddress(privateKey) {
   const publicKey = EC.keyFromPrivate(privateKey.slice(2)).getPublic();
@@ -64,7 +65,11 @@ async function sendEmail(options) {
 }
 
 async function main() {
-  const lines = await readLinesToArray("new_address.txt");
+  // 获取脚本所在目录
+const filePath = path.join(__dirname, "new_address.txt");
+
+// 读取文件
+const lines = await readLinesToArray(filePath);
   const addresses = lines.map(normalizeHex).filter((v) => v.length === 40);
   const targetSet = new Set(addresses);
   console.log(`加载目标地址数量：${targetSet.size}`);
