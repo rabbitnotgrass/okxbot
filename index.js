@@ -412,9 +412,9 @@ async function main() {
       if (!coinObj) return; // 阈值没算出来就不下单
 
 
-      if (cha > coinObj.close30 && confirmed == 1) {
+      if (cha > coinObj.close20 && confirmed == 1) {
         pinDB.insert(instId, open, high, low, close, vol, volCcy, volCcyQuote, Number(ts));
-        coinObj.close30 = calculateLongLiqPx(close, coinObj.lever, coinObj.amount, coinObj.mmr);
+        coinObj.close20 = calculateLongLiqPx(close, coinObj.lever, coinObj.amount, coinObj.mmr);
         const pinSide = getPinSide(open, high, low, close);
         console.log(open, high, low, close, cha, coinObj.close20);
         console.log("有插针哦", pinSide, coinObj.instId);
