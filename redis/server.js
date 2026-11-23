@@ -220,7 +220,7 @@ function getPinOverview(date) {
 function getLatestPin() {
   const row = pinDB.db.prepare(
     "SELECT * FROM pins ORDER BY ts DESC, id DESC LIMIT 10"
-  ).get();
+  ).all();
 
   if (!row) {
     throw new Error("数据库中没有记录");
