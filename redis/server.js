@@ -227,10 +227,6 @@ function getLatestPin() {
      LIMIT 10`
   ).all(fiveMinutesAgo);
 
-  if (row.length === 0) {
-    throw new Error("最近5分钟内没有记录");
-  }
-
   return row;
 }
 
