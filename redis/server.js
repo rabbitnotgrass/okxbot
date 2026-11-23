@@ -218,12 +218,17 @@ function getPinOverview(date) {
 
 // 获取最新记录
 function getLatestPin() {
-  const row = pinDB.db.prepare(
-    "SELECT * FROM pins ORDER BY ts DESC, id DESC LIMIT 10"
-  ).all();
+  const fiveMinutesAgo = Date.now() - 5 * 60 * 1000;
 
-  if (!row) {
-    throw new Error("数据库中没有记录");
+  const row = pinDB.db.prepare(
+    `SELECT * FROM pins
+     WHERE ts >= ?
+     ORDER BY ts DESC, id DESC
+     LIMIT 10`
+  ).all(fiveMinutesAgo);
+
+  if (row.length === 0) {
+    throw new Error("最近5分钟内没有记录");
   }
 
   return row;
