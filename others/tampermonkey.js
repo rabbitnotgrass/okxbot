@@ -357,7 +357,7 @@
     ];
 
     // 优先选择能将K线数量控制在200根以内的最小周期
-    const selected = bars.find((item) => elapsed / item.ms <= 300);
+    const selected = bars.find((item) => elapsed / item.ms <= 200);
 
     return selected || bars[bars.length - 1];
   }
@@ -518,6 +518,14 @@
     return jsonResp.data;
   };
 
+  const okxApiUrlArr = [
+    "https://www.okx.com/api/v5/market/candles",
+    "https://www.okx.com/priapi/v5/market/candles",
+    "https://www.okx.com/api/v5/market/history-candles",
+    "https://www.okx.com/priapi/v5/market/history-candles",
+  ];
+  let currentIndex = 0;
+
   const candles = async function candles(
     instId = "ETH-USDT-SWAP",
     bar = "1m",
@@ -537,8 +545,9 @@
     limit = 300,
     before = Date.now() - 1000 * 60 * 60,
   ) {
+    currentIndex = (currentIndex + 1) % okxApiUrlArr.length;
     let resp = await fetch(
-      `${okxApiUrlBase}/market/history-candles?instId=${instId}&bar=${bar}&limit=${limit}&before=${before}`,
+      `${okxApiUrlArr[currentIndex]}?instId=${instId}&bar=${bar}&limit=${limit}&before=${before}`,
     );
     let jsonResp = await resp.json();
     return jsonResp.data;
@@ -582,6 +591,11 @@
 
   const tradeOrder = async function tradeOrder(info) {
     let resp = await baseReq("/trade/order", info);
+    return resp;
+  };
+
+  const tradeBatchOrders = async function tradeOrder(info) {
+    let resp = await baseReq("/trade/batch-orders", info);
     return resp;
   };
   const tradeCancelOrder = async function tradeCancelOrder(info) {
@@ -740,6 +754,7 @@
     marketTicker,
     publicPriceLimit,
     tradeOrder,
+    tradeBatchOrders,
     tradeCancelOrder,
     publicInstruments,
     accountPositions,
@@ -757,7 +772,7 @@
   //                          左下角面板：新高 / 新低
   // ======================================================================
   const LOWHIGH_KEY = "okx:lowhigh:1s";
-  const WINDOW_KEYS = [ "1s300", "1s180", "1s120", "1s60", "1s40", "1s20"]; // 优先级：从高到低
+  const WINDOW_KEYS = ["1s300", "1s180", "1s120", "1s60", "1s40", "1s20"]; // 优先级：从高到低
 
   /**
    * 排序：1m300 → 1m120 → 1m60 → 1m30 依次比较，
@@ -965,7 +980,7 @@
     const info = {
       instId,
       side,
-      
+
       sz,
       ordType: "optimal_limit_ioc",
       tdMode: "isolated",
@@ -992,6 +1007,7 @@
       <div class="lh-body">
         <div class="lh-bar">
           <span class="lh-status">未加载</span>
+          <button class="lh-btn lh-order">一键下单</button>
           <button class="lh-btn lh-refresh">刷新</button>
         </div>
         <div class="lh-wrap">
@@ -1015,6 +1031,7 @@
     const statusEl = $(".lh-status");
     const countEl = $(".lh-count");
     const refreshBtn = $(".lh-refresh");
+    const orderBtn = $(".lh-order");
     const toggleEl = $(".lh-toggle");
 
     // 折叠 / 展开
@@ -1078,14 +1095,14 @@
       statusEl.textContent = "加载中...";
       try {
         const raw = await upstashGet(LOWHIGH_KEY);
-        console.log(raw);
+        // console.log(raw);
         let list = [];
         if (raw) {
           const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
           list = Array.isArray(parsed) ? parsed : [];
         }
         // list = convertToLegacy(list);
-        // console.log(list);
+        console.log(list);
         render(sortItems(list));
         statusEl.textContent = "更新于 " + new Date().toLocaleTimeString();
       } catch (err) {
@@ -1096,6 +1113,39 @@
         refreshBtn.disabled = false;
       }
     }
+
+    // 一键下单
+    orderBtn.addEventListener("click", async () => {
+      console.log("一键下单");
+      let positions = await accountPositions();
+      let raw = await upstashGet(LOWHIGH_KEY);
+      raw = JSON.parse(raw);
+      console.log(raw);
+      let instIdArr = [];
+      for (const item of raw) {
+        const { instId, flag } = item;
+        let coinInfo = coinMap.get(instId);
+        const orderItem = {
+          instId: item.instId,
+
+          side: flag == -1 ? "buy" : "sell",
+          sz: coinInfo.minSz,
+          ordType: "optimal_limit_ioc",
+          tdMode: "isolated",
+        };
+        const pos = positions.find((e) => e.instId == item.instId);
+        if (pos || coinInfo.minSzVal > 0.08) {
+          continue;
+        }
+        if (item["1s300"] == 1 || item["1s300"] == -1) {
+          instIdArr.push(orderItem);
+        }
+      }
+      console.log(instIdArr);
+      if (instIdArr.length > 0) {
+        tradeBatchOrders(instIdArr);
+      }
+    });
 
     refreshBtn.addEventListener("click", refresh);
     refresh(); // 页面加载后自动拉取一次
@@ -1186,8 +1236,8 @@
       <div class="lh-wrap">
         <table>
           <thead><tr>
-            <th>合约</th><th>方向</th><th>开仓</th><th>最高</th><th>最低</th>
-            <th>未实现盈亏</th><th>状态</th><th>操作</th>
+            <th>合约</th><th>方向</th><th>开仓</th><th>最高</th><th>未实现盈亏</th><th>最低</th>
+            <th>状态</th><th>操作</th>
           </tr></thead>
           <tbody></tbody>
         </table>
@@ -1211,27 +1261,23 @@
 
       const action = btn.dataset.action;
       console.log("点击了按钮", action);
+      const instId = window.location.pathname.split("/").pop().toUpperCase();
       switch (action) {
         case "btn1":
           audio.play();
           break;
         case "btn2":
-          navigator.clipboard.readText().then(text => {
-            console.log(text)
-            instIdNavigate(text)
-          })
+          navigator.clipboard.readText().then((text) => {
+            console.log(text);
+            instIdNavigate(text);
+          });
 
           break;
         case "btn3":
-          const instId = window.location.pathname
-  .split("/")
-  .pop()
-  .toUpperCase();
-  quickLimitOrder(instId, "buy")
+          quickLimitOrder(instId, "buy");
           break;
         case "btn4":
-          
-          quickLimitOrder(instId, "sell")
+          quickLimitOrder(instId, "sell");
           break;
         default:
           console.log("未知按钮操作", action);
@@ -1281,8 +1327,9 @@
             <td><span class="lh-tag ${isLong(p) ? "lh-up" : "lh-down"}">${isLong(p) ? "多" : "空"}</span></td>
             <td>${escapeHtml(p.cTimeToNow)}</td>
             <td>${escapeHtml(p.highest?.timeToNow || "")}（${p.highest?.radio || ""}%）</td>
+            <td><span class="lh-tag ${cls}">${ratio}%</span></td>
             <td>${escapeHtml(p.lowest?.timeToNow || "")}（${p.lowest?.radio || ""}%）</td>
-            <td><span class="lh-tag ${cls}">${upl.toFixed(4)} (${ratio}%)</span></td>
+            
             <td>${escapeHtml(p.positionCheck || "")}x</td>
             <td>
               <button class="lh-btn lh-sell pos-close">平仓</button>
@@ -1292,85 +1339,85 @@
         .join("");
     }
 
-async function refresh() {
-  refreshBtn.disabled = true;
-  setStatus("加载中...");
+    async function refresh() {
+      refreshBtn.disabled = true;
+      setStatus("加载中...");
 
-  try {
-    const list = (await accountPositions()) || [];
+      try {
+        const list = (await accountPositions()) || [];
 
-    console.log("原始持仓数据:", positionQueues);
+        console.log("原始持仓数据:", positionQueues);
 
-    await Promise.all(
-      list.map(async (p) => {
-        const { bar } = getPositionBar(p.cTime);
+        await Promise.all(
+          list.map(async (p) => {
+            const { bar } = getPositionBar(p.cTime);
 
-        const historyCandlesData = await historyCandles(
-          p.instId,
-          bar,
-          300,
-          p.cTime,
+            const historyCandlesData = await historyCandles(
+              p.instId,
+              bar,
+              300,
+              p.cTime,
+            );
+
+            let { highest, lowest } = calculateKlineHighLow(historyCandlesData);
+
+            if (!highest || !lowest) return;
+
+            const avgPx = Number(p.avgPx);
+            const lever = Number(p.lever);
+
+            if (p.pos < 0) {
+              [highest, lowest] = [lowest, highest];
+
+              highest.radio = (
+                ((avgPx - Number(highest.price)) / avgPx) *
+                lever *
+                100
+              ).toFixed(0);
+
+              lowest.radio = (
+                ((avgPx - Number(lowest.price)) / avgPx) *
+                lever *
+                100
+              ).toFixed(0);
+            } else {
+              highest.radio = (
+                ((Number(highest.price) - avgPx) / avgPx) *
+                lever *
+                100
+              ).toFixed(0);
+
+              lowest.radio = (
+                ((Number(lowest.price) - avgPx) / avgPx) *
+                lever *
+                100
+              ).toFixed(0);
+            }
+
+            highest.timeToNow = formatTimeDiff(p.cTime, highest.timestamp);
+            lowest.timeToNow = formatTimeDiff(p.cTime, lowest.timestamp);
+
+            p.highest = highest;
+            p.lowest = lowest;
+            p.cTimeToNow = formatTimeDiff(p.cTime);
+
+            p.positionCheck =
+              positionQueues.get(p.instId)?.lastTriggeredDirection ===
+              "low-to-high"
+                ? "🟩"
+                : "🟥";
+          }),
         );
 
-        let { highest, lowest } = calculateKlineHighLow(historyCandlesData);
-
-        if (!highest || !lowest) return;
-
-        const avgPx = Number(p.avgPx);
-        const lever = Number(p.lever);
-
-        if (p.pos < 0) {
-          [highest, lowest] = [lowest, highest];
-
-          highest.radio = (
-            ((avgPx - Number(highest.price)) / avgPx) *
-            lever *
-            100
-          ).toFixed(0);
-
-          lowest.radio = (
-            ((avgPx - Number(lowest.price)) / avgPx) *
-            lever *
-            100
-          ).toFixed(0);
-        } else {
-          highest.radio = (
-            ((Number(highest.price) - avgPx) / avgPx) *
-            lever *
-            100
-          ).toFixed(0);
-
-          lowest.radio = (
-            ((Number(lowest.price) - avgPx) / avgPx) *
-            lever *
-            100
-          ).toFixed(0);
-        }
-
-        highest.timeToNow = formatTimeDiff(p.cTime, highest.timestamp);
-        lowest.timeToNow = formatTimeDiff(p.cTime, lowest.timestamp);
-
-        p.highest = highest;
-        p.lowest = lowest;
-        p.cTimeToNow = formatTimeDiff(p.cTime);
-
-        p.positionCheck =
-          positionQueues.get(p.instId)?.lastTriggeredDirection === "low-to-high"
-            ? "🟩"
-            : "🟥";
-      })
-    );
-
-    render(list);
-    setStatus("更新于 " + new Date().toLocaleTimeString());
-
-  } catch (err) {
-    console.error("刷新持仓失败:", err);
-    setStatus("加载失败: " + (err.message || err), "err");
-  } finally {
-    refreshBtn.disabled = false;
-  }
-}
+        render(list);
+        setStatus("更新于 " + new Date().toLocaleTimeString());
+      } catch (err) {
+        console.error("刷新持仓失败:", err);
+        setStatus("加载失败: " + (err.message || err), "err");
+      } finally {
+        refreshBtn.disabled = false;
+      }
+    }
 
     tbody.addEventListener("click", async (e) => {
       // 找到当前点击的持仓行
@@ -1518,9 +1565,9 @@ async function refresh() {
           "+inf",
         );
         list.sort((a, b) => b.score - a.score); // 最新的在最上面
-        
-        let hasNewPin = list.find(e => Date.now() - e.score < 1000 * 4);
-        if(hasNewPin) {
+
+        let hasNewPin = list.find((e) => Date.now() - e.score < 1000 * 4);
+        if (hasNewPin) {
           audio.play();
         }
         render(list);
@@ -1628,7 +1675,9 @@ async function refresh() {
           const { instId } = instInfo;
           instInfo.webTextContent = instId.split("-")[0] + "USDT 永续";
         }
-        instruments = data;
+        instruments = data.sort((a, b) => a.minValue - b.minValue);
+        console.log(instruments.slice(0, 100).map((e) => e.instId));
+        console.log(instruments.slice(100, 200).map((e) => e.instId));
         coinMap = new Map(instruments.map((coin) => [coin.instId, coin]));
       })
       .catch((err) => {
