@@ -216,6 +216,19 @@ function getPinOverview(date) {
   };
 }
 
+// 获取最新记录
+function getLatestPin() {
+  const row = pinDB.db.prepare(
+    "SELECT * FROM pins ORDER BY ts DESC, id DESC LIMIT 10"
+  ).get();
+
+  if (!row) {
+    throw new Error("数据库中没有记录");
+  }
+
+  return row;
+}
+
 // 获取某一天、某个合约的记录
 function getPinList(date, instId, limit = 3000) {
   if (!instId) {
@@ -344,6 +357,11 @@ function startServer() {
           200,
           getPinList(date, instId, limit)
         );
+      }
+
+      // 获取最新记录
+      if (req.method === "GET" && pathname === "/sqlite/pin/latest") {
+        return sendJson(res, 200, getLatestPin());
       }
 
       // 兼容旧的 SQLite 全量查询接口
