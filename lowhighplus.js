@@ -684,7 +684,7 @@ async function main() {
         const hasHighest = signals.some((result) => result.nearHighest);
         const hasLowest = signals.some((result) => result.nearLowest);
         const highestPer = signals.reduce((max, result) => Math.max(max, Number(result.per)), -Infinity);
-        resultItem.per = highestPer;
+        resultItem.highestPer = highestPer;
         if (hasHighest && hasLowest) {
           resultItem.flag = 2;
         } else if (hasHighest) {
