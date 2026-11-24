@@ -46,7 +46,7 @@ function checkExtreme(candles, windowSize, { strict = true } = {}) {
 
 async function main() {
   let instruments = await instrumentsPlus();
-  instruments = instruments.filter((e) => e.minSzVal <= 0.1);
+  instruments = instruments.filter((e) => e.minSzVal <= 0.15);
   const coinMap = new Map(
     instruments.map((e) => [
       e.instId,
@@ -98,7 +98,7 @@ async function main() {
 
     for (const instrument of instruments) {
       const item = { instId: instrument.instId, flag: 0 };
-
+      const coinInfo = coinMap.get(instrument.instId);
       for (const w of WINDOWS) {
         const key = `1s${w}`; // 如 1m30
         const r = checkExtreme(coinMap.get(instrument.instId).candles, w);
@@ -119,6 +119,8 @@ async function main() {
           (w) => item[`1s${w}`] !== 0 && item[`1s${w}`] !== null,
         )
       ) {
+        let percentage = ((item.high - item.low)/coinInfo.close100 * 100).toFixed(0)
+        item.percentage = percentage;
         lowHighArr.push(item);
       }
     }
