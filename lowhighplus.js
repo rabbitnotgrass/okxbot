@@ -735,7 +735,7 @@ async function main() {
             resultItem[key] = null;
             continue;
           }
-          let per = ((result.high - result.low) / coinInfo.close4H100 * 100).toFixed(1);
+          let per = ((result.high - result.low) / coinInfo.close100 * 100).toFixed(1);
           resultItem[key] = {
             isHighest: result.isHighest,
             isLowest: result.isLowest,
