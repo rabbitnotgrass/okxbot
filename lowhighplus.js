@@ -694,7 +694,7 @@ async function main() {
         }
 
         // 只保留出现极值信号的合约
-        if (resultItem.flag !== 0) {
+        if (resultItem.flag !== 0 && resultItem.per15m > 11) {
           lowHighArr.push(resultItem);
         }
       }
@@ -770,7 +770,7 @@ async function main() {
         }
 
         // 只保留出现极值信号的合约
-        if (resultItem.flag !== 0) {
+        if (resultItem.flag !== 0 && resultItem.per4h > 50) {
           lowHighArr.push(resultItem);
         }
       }
