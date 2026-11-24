@@ -120,7 +120,7 @@ async function main() {
       if (
         WINDOWS.some(
           (w) => item[`1s${w}`] !== 0 && item[`1s${w}`] !== null,
-        ) && item.per > 0.5
+        ) && item.per > 2
       ) {
         
         lowHighArr.push(item);
