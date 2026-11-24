@@ -684,7 +684,7 @@ async function main() {
         const hasHighest = signals.some((result) => result.nearHighest);
         const hasLowest = signals.some((result) => result.nearLowest);
         const highestPer = signals.reduce((max, result) => Math.max(max, Number(result.per)), -Infinity);
-        resultItem.highestPer = highestPer;
+        resultItem.per15m = highestPer;
         if (hasHighest && hasLowest) {
           resultItem.flag = 2;
         } else if (hasHighest) {
@@ -735,7 +735,7 @@ async function main() {
             resultItem[key] = null;
             continue;
           }
-
+          let per = ((result.high - result.low) / coinInfo.close4H100 * 100).toFixed(1);
           resultItem[key] = {
             isHighest: result.isHighest,
             isLowest: result.isLowest,
@@ -747,6 +747,7 @@ async function main() {
             prevLow: result.prevLow,
             highDistancePct: result.highDistancePct,
             lowDistancePct: result.lowDistancePct,
+            per
           };
         }
 
@@ -757,6 +758,8 @@ async function main() {
 
         const hasHighest = signals.some((result) => result.nearHighest);
         const hasLowest = signals.some((result) => result.nearLowest);
+        const highestPer = signals.reduce((max, result) => Math.max(max, Number(result.per)), -Infinity);
+        resultItem.per4h = highestPer;
 
         if (hasHighest && hasLowest) {
           resultItem.flag = 2;
