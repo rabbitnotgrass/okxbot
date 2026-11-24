@@ -561,8 +561,9 @@ async function main() {
 
     // 获取所有合约
     let coinBaseArr = await instrumentsPlus();
-    coinBaseArr = coinBaseArr.filter((e) => e.minSzVal < 0.21);
 
+    coinBaseArr = coinBaseArr.filter((e) => e.minSzVal < 0.21);
+    let coinMap = new Map(coinBaseArr.map((e) => [e.instId, e]));
     if (!Array.isArray(coinBaseArr) || !coinBaseArr.length) {
       throw new Error("未获取到合约列表");
     }
@@ -640,7 +641,7 @@ async function main() {
 
       for (const coin of coinBaseArr) {
         const { instId } = coin;
-
+        const coinInfo = coinMap.get(instId);
         const resultItem = {
           instId,
           bar: "1m",
@@ -659,7 +660,7 @@ async function main() {
             resultItem[key] = null;
             continue;
           }
-
+          let per = ((result.high - result.low) / coinInfo.close100 * 100).toFixed(1);
           resultItem[key] = {
             isHighest: result.isHighest,
             isLowest: result.isLowest,
@@ -671,6 +672,7 @@ async function main() {
             prevLow: result.prevLow,
             highDistancePct: result.highDistancePct,
             lowDistancePct: result.lowDistancePct,
+            per
           };
         }
 
@@ -681,7 +683,8 @@ async function main() {
 
         const hasHighest = signals.some((result) => result.nearHighest);
         const hasLowest = signals.some((result) => result.nearLowest);
-
+        const highestPer = signals.reduce((max, result) => Math.max(max, Number(result.per)), -Infinity);
+        resultItem.per = highestPer;
         if (hasHighest && hasLowest) {
           resultItem.flag = 2;
         } else if (hasHighest) {
