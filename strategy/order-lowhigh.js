@@ -102,6 +102,10 @@ async function main() {
       for (const w of WINDOWS) {
         const key = `1s${w}`; // 如 1m30
         const r = checkExtreme(coinMap.get(instrument.instId).candles, w);
+        if(w == 300) {
+let percentage = ((r.high - r.low)/coinInfo.close100 * 100).toFixed(0)
+        item.percentage = percentage;
+        }        
         if (!r) {
           item[key] = null;
           continue;
@@ -119,8 +123,7 @@ async function main() {
           (w) => item[`1s${w}`] !== 0 && item[`1s${w}`] !== null,
         )
       ) {
-        let percentage = ((item.high - item.low)/coinInfo.close100 * 100).toFixed(0)
-        item.percentage = percentage;
+        
         lowHighArr.push(item);
       }
     }
