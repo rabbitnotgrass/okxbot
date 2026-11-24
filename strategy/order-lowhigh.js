@@ -101,8 +101,9 @@ async function main() {
       const coinInfo = coinMap.get(instrument.instId);
       for (const w of WINDOWS) {
         const key = `1s${w}`; // 如 1m30
-        const r = checkExtreme(coinMap.get(instrument.instId).candles, w);
-        if(w == 300) {
+        let candles = coinMap.get(instrument.instId).candles;
+        const r = checkExtreme(candles, w);
+        if(w == 300 && candles.length > 210) {
 let percentage = ((r.high - r.low)/coinInfo.close100 * 100).toFixed(0)
         item.percentage = percentage;
         }        
