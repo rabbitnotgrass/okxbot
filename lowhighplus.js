@@ -716,7 +716,7 @@ async function main() {
 
       for (const coin of coinBaseArr) {
         const { instId } = coin;
-
+        const coinInfo = coinMap.get(instId);
         const resultItem = {
           instId,
           bar: "4H",
