@@ -11,6 +11,11 @@ const redis = Redis.fromEnv();
 const WINDOWS = [20, 40, 60, 90, 120, 180, 300];
 const MAX_CANDLES = 300;
 
+
+function perContractValue(coin) {
+  const ctVal = Number(coin.ctVal);
+  return coin.ctType === "inverse" ? ctVal : Number(coin.basePrice) * ctVal;
+}
 /**
  * 指定价值 -> 下单张数（四舍五入到 lotSz 的整数倍，且不小于 minSz）
  * @param targetValue 指定价值（最大杠杆下的保证金，与 minSzVal 同口径）
@@ -160,7 +165,7 @@ async function main() {
       ) {
         lowHighArr.push(item);
       }
-      if(item.per > 7 && !instrument.instId.includes(positionArr)) {
+      if(item.per > 8 && !instrument.instId.includes(positionArr)) {
         orderArr.push(orderObj);
       }
     }
