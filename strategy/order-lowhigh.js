@@ -137,7 +137,7 @@ async function main() {
       const coinInfo = coinMap.get(instrument.instId);
       const orderObj = {
         instId: instrument.instId,
-        sz: calcSzByValue(coinInfo, 0.03),
+        sz: calcSzByValue(coinInfo, 0.03).sz,
         ordType: "optimal_limit_ioc",
         tdMode: "isolated",
       };
@@ -169,9 +169,9 @@ async function main() {
       ) {
         lowHighArr.push(item);
       }
-      if(item.per > 6 && !instrument.instId.includes(positionArr)) {
-        orderArr.push(orderObj);
-      }
+if (item.per > 6 && !positionArr.includes(instrument.instId)) {
+  orderArr.push(orderObj);
+}
     }
     if(orderArr.length > 0) {
       orderArr = orderArr.slice(0,20);
