@@ -2,7 +2,7 @@
 
 require("dotenv").config();
 const Bottleneck = require("bottleneck");
-const { instrumentsPlus, order } = require("../okxapis");
+const { instrumentsPlus, order, positions, positions, batchOrders } = require("../okxapis");
 const { createSocket, businessWsUrl } = require("../utils");
 
 const { Redis } = require("@upstash/redis");
@@ -18,7 +18,6 @@ const MAX_CANDLES = 300;
  *   数据不足 windowSize 根时返回 null
  */
 function checkExtreme(candles, windowSize, { strict = true } = {}) {
-
   if (candles.length < windowSize || windowSize < 2) return null;
 
   const [latest, ...rest] = candles.slice(0, windowSize);
@@ -95,37 +94,56 @@ async function main() {
 
   setInterval(async () => {
     const lowHighArr = [];
-
+    let orderArr = [];
+    const positions = await positions();
+    const positionArr = positions.map(e => e.instId);
     for (const instrument of instruments) {
       const item = { instId: instrument.instId, flag: 0 };
+
       const coinInfo = coinMap.get(instrument.instId);
+      const orderObj = {
+        instId: instrument.instId,
+        sz: coinInfo.minSz,
+        ordType: "optimal_limit_ioc",
+        tdMode: "isolated",
+      };
       for (const w of WINDOWS) {
         const key = `1s${w}`; // 如 1m30
         let candles = coinMap.get(instrument.instId).candles;
         const r = checkExtreme(candles, w);
-      
+
         if (!r) {
           item[key] = null;
           continue;
         }
         if (r.isHighest && r.isLowest) item[key] = 2;
-        else if (r.isHighest) item[key] = 1;
-        else if (r.isLowest) item[key] = -1;
-        else item[key] = 0;
+        else if (r.isHighest) {
+          item[key] = 1;
+          orderObj.side = "sell";
+        } else if (r.isLowest) {
+          item[key] = -1;
+          orderObj.side = "buy";
+        } else item[key] = 0;
 
         if (item[key] === 1 || item[key] === -1) item.flag = item[key];
-        item.per= ((r.high - r.low)/coinInfo.close100 * 100).toFixed(1);
+        item.per = (((r.high - r.low) / coinInfo.close100) * 100).toFixed(1);
       }
 
       if (
-        WINDOWS.some(
-          (w) => item[`1s${w}`] !== 0 && item[`1s${w}`] !== null,
-        ) && item.per > 4
+        WINDOWS.some((w) => item[`1s${w}`] !== 0 && item[`1s${w}`] !== null) &&
+        item.per > 5
       ) {
-        
         lowHighArr.push(item);
       }
+      if(item.per > 7 && !instrument.instId.includes(positionArr)) {
+        orderArr.push(orderObj);
+      }
     }
+    if(orderArr.length > 0) {
+      orderArr = orderArr.slice(0,20);
+batchOrders(orderArr);
+    }
+    
     const redisKey = "okx:lowhigh:1s";
     await redis.set(redisKey, JSON.stringify(lowHighArr));
 
