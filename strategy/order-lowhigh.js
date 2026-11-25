@@ -12,6 +12,31 @@ const WINDOWS = [20, 40, 60, 90, 120, 180, 300];
 const MAX_CANDLES = 300;
 
 /**
+ * 指定价值 -> 下单张数（四舍五入到 lotSz 的整数倍，且不小于 minSz）
+ * @param targetValue 指定价值（最大杠杆下的保证金，与 minSzVal 同口径）
+ * @param mode        'round' 四舍五入（默认，可能略超过指定价值）| 'floor' 向下取整（保证不超过）
+ */
+function calcSzByValue(coin, targetValue, mode = "round") {
+  const lotSz = Number(coin.lotSz);
+  const minSz = Number(coin.minSz);
+
+  // 每一步（lotSz 张）对应的价值
+  const stepValue = (perContractValue(coin) * lotSz) / Number(coin.lever);
+
+  // 1e-9 防止浮点误差，如 29.999999999 被 floor 成 29
+  const raw = targetValue / stepValue + 1e-9;
+  const steps = mode === "floor" ? Math.floor(raw) : Math.round(raw);
+  const sz = steps * lotSz;
+
+  if (sz < minSz - 1e-12) return null; // 指定价值不够最小下单量
+
+  return {
+    sz: sz.toFixed(decimalsOf(coin.lotSz)), // 下单用字符串
+    val: (sz * stepValue) / lotSz, // 实际对应价值
+  };
+}
+
+/**
  * 判断最新一根 K 线在最近 windowSize 根（含自己）里是否最高 / 最低
  * @param {Array} candles OKX 返回的 K 线（最新在前）
  * @returns {null | {isHighest, isLowest, high, low, prevHigh, prevLow}}
@@ -45,7 +70,7 @@ function checkExtreme(candles, windowSize, { strict = true } = {}) {
 
 async function main() {
   let instruments = await instrumentsPlus();
-  instruments = instruments.filter((e) => e.minSzVal <= 0.15);
+  instruments = instruments.filter((e) => e.minSzVal <= 0.04);
   const coinMap = new Map(
     instruments.map((e) => [
       e.instId,
@@ -103,7 +128,7 @@ async function main() {
       const coinInfo = coinMap.get(instrument.instId);
       const orderObj = {
         instId: instrument.instId,
-        sz: coinInfo.minSz,
+        sz: calcSzByValue(coinInfo, 0.03),
         ordType: "optimal_limit_ioc",
         tdMode: "isolated",
       };
