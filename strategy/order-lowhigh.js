@@ -85,7 +85,6 @@ function checkExtreme(candles, windowSize, { strict = true } = {}) {
 async function main() {
   let instruments = await instrumentsPlus();
   instruments = instruments.filter((e) => e.minSzVal <= 0.04);
-  console.log(calcSzByValue(instruments[1], 1))
   const coinMap = new Map(
     instruments.map((e) => [
       e.instId,
