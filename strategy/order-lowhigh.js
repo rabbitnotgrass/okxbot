@@ -2,7 +2,12 @@
 
 require("dotenv").config();
 const Bottleneck = require("bottleneck");
-const { instrumentsPlus, order, positions, batchOrders } = require("../okxapis");
+const {
+  instrumentsPlus,
+  order,
+  positions,
+  batchOrders,
+} = require("../okxapis");
 const { createSocket, businessWsUrl } = require("../utils");
 
 const { Redis } = require("@upstash/redis");
@@ -130,14 +135,16 @@ async function main() {
     const lowHighArr = [];
     let orderArr = [];
     const positionsData = await positions();
-    const positionArr = positionsData.map(e => e.instId);
+    const positionArr = positionsData.map((e) => e.instId);
     for (const instrument of instruments) {
       const item = { instId: instrument.instId, flag: 0 };
 
       const coinInfo = coinMap.get(instrument.instId);
+      let sz = calcSzByValue(coinInfo, 0.03);
+      console.log("sz", sz)
       const orderObj = {
         instId: instrument.instId,
-        sz: calcSzByValue(coinInfo, 0.03).sz,
+        sz: sz?.sz,
         ordType: "optimal_limit_ioc",
         tdMode: "isolated",
       };
@@ -169,15 +176,15 @@ async function main() {
       ) {
         lowHighArr.push(item);
       }
-if (item.per > 6 && !positionArr.includes(instrument.instId)) {
-  orderArr.push(orderObj);
-}
+      if (item.per > 6 && !positionArr.includes(instrument.instId)) {
+        orderArr.push(orderObj);
+      }
     }
-    if(orderArr.length > 0) {
-      orderArr = orderArr.slice(0,20);
-batchOrders(orderArr).then(res => console.log(res))
+    if (orderArr.length > 0) {
+      orderArr = orderArr.slice(0, 20);
+      batchOrders(orderArr).then((res) => console.log(res));
     }
-    
+
     const redisKey = "okx:lowhigh:1s";
     await redis.set(redisKey, JSON.stringify(lowHighArr));
 
