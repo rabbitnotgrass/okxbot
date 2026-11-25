@@ -95,8 +95,8 @@ async function main() {
   setInterval(async () => {
     const lowHighArr = [];
     let orderArr = [];
-    const positions = await positions();
-    const positionArr = positions.map(e => e.instId);
+    const positionsData = await positions();
+    const positionArr = positionsData.map(e => e.instId);
     for (const instrument of instruments) {
       const item = { instId: instrument.instId, flag: 0 };
 
