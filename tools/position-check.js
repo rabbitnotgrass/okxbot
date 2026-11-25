@@ -12,7 +12,7 @@ const QUEUE_CONFIGS = {
     name: "短周期",
     length: 11,
     minSamples: 5,
-    diffThreshold: 0.13,
+    diffThreshold: 0.17,
   },
   long: {
     name: "长周期",
