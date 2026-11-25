@@ -2,7 +2,7 @@
 
 require("dotenv").config();
 const Bottleneck = require("bottleneck");
-const { instrumentsPlus, order, positions, positions, batchOrders } = require("../okxapis");
+const { instrumentsPlus, order, positions, batchOrders } = require("../okxapis");
 const { createSocket, businessWsUrl } = require("../utils");
 
 const { Redis } = require("@upstash/redis");
