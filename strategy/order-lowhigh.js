@@ -11,6 +11,10 @@ const redis = Redis.fromEnv();
 const WINDOWS = [20, 40, 60, 90, 120, 180, 300];
 const MAX_CANDLES = 300;
 
+function decimalsOf(str) {
+  const s = String(str);
+  return s.includes(".") ? s.split(".")[1].length : 0;
+}
 
 function perContractValue(coin) {
   const ctVal = Number(coin.ctVal);
