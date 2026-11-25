@@ -23,14 +23,14 @@ function decimalsOf(str) {
 
 function perContractValue(coin) {
   const ctVal = Number(coin.ctVal);
-  return coin.ctType === "inverse" ? ctVal : Number(coin.basePrice) * ctVal;
+  return coin.ctType === "inverse" ? ctVal : Number(coin.price) * ctVal;
 }
 /**
  * 指定价值 -> 下单张数（四舍五入到 lotSz 的整数倍，且不小于 minSz）
  * @param targetValue 指定价值（最大杠杆下的保证金，与 minSzVal 同口径）
  * @param mode        'round' 四舍五入（默认，可能略超过指定价值）| 'floor' 向下取整（保证不超过）
  */
-function calcSzByValue(coin, targetValue, mode = "round") {
+function calcSzByValue(coin, targetValue, mode = "floor") {
   const lotSz = Number(coin.lotSz);
   const minSz = Number(coin.minSz);
 
@@ -85,6 +85,7 @@ function checkExtreme(candles, windowSize, { strict = true } = {}) {
 async function main() {
   let instruments = await instrumentsPlus();
   instruments = instruments.filter((e) => e.minSzVal <= 0.04);
+  console.log(calcSzByValue(instruments[1], 1))
   const coinMap = new Map(
     instruments.map((e) => [
       e.instId,
