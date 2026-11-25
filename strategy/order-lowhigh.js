@@ -169,7 +169,7 @@ async function main() {
       ) {
         lowHighArr.push(item);
       }
-      if(item.per > 8 && !instrument.instId.includes(positionArr)) {
+      if(item.per > 6 && !instrument.instId.includes(positionArr)) {
         orderArr.push(orderObj);
       }
     }
