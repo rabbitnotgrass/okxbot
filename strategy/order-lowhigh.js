@@ -136,6 +136,7 @@ async function main() {
     const lowHighArr = [];
     let orderArr = [];
     const skipArr = await redis.sMembers("low:high:skip");
+    console.log("skipArr", skipArr)
     const positionsData = await positions();
     const positionArr = positionsData.map((e) => e.instId);
     for (const instrument of instruments) {

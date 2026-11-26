@@ -46,6 +46,7 @@ function createMonitor() {
 
 function analyzeQueue(instId, monitor, config, ratio, pos) {
   if(ratio < - 0.34) {
+    console.log("出现负利率，加入跳过列表", instId);
     redis.sAdd("low:high:skip",instId);
   }
   const queue = monitor.samples;
