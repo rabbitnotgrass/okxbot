@@ -10,11 +10,11 @@ const {
 } = require("../okxapis");
 const { createSocket, businessWsUrl } = require("../utils");
 
-const { Redis } = require("@upstash/redis");
-const redis = Redis.fromEnv();
+const { getRedis } = require("../redis/util");
 
 const WINDOWS = [20, 40, 60, 90, 120, 180, 300];
 const MAX_CANDLES = 300;
+let redis;
 
 function decimalsOf(str) {
   const s = String(str);
@@ -83,6 +83,7 @@ function checkExtreme(candles, windowSize, { strict = true } = {}) {
 }
 
 async function main() {
+  redis = await getRedis();
   let instruments = await instrumentsPlus();
   instruments = instruments.filter((e) => e.minSzVal <= 0.05);
   const coinMap = new Map(
@@ -134,6 +135,7 @@ async function main() {
   setInterval(async () => {
     const lowHighArr = [];
     let orderArr = [];
+    const skipArr = await redis.sMembers("low:high:skip");
     const positionsData = await positions();
     const positionArr = positionsData.map((e) => e.instId);
     for (const instrument of instruments) {
@@ -176,7 +178,7 @@ async function main() {
       ) {
         lowHighArr.push(item);
       }
-      if (item.per > 9 && !positionArr.includes(instrument.instId)) {
+      if (item.per > 9 && !positionArr.includes(instrument.instId) && !skipArr.includes(instrument.instId)) {
         orderArr.push(orderObj);
       }
     }

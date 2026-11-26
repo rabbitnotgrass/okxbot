@@ -2,6 +2,7 @@ require("dotenv").config();
 
 const { instruments, accountLeverageInfo, positions, order } = require("../okxapis");
 const { createSocket, createLoginMessage } = require("../utils");
+const { getRedis } = require("./redis/util");
 
 const privateWsUrl = "wss://ws.okx.com/ws/v5/private";
 
@@ -24,6 +25,7 @@ const QUEUE_CONFIGS = {
 
 // 每个交易对独立维护两个队列
 const positionQueues = new Map();
+let redis;
 
 // ==================== 创建队列 ====================
 
@@ -43,6 +45,9 @@ function createMonitor() {
 // ==================== 单个队列监控 ====================
 
 function analyzeQueue(instId, monitor, config, ratio, pos) {
+  if(ratio < - 0.34) {
+    redis.sAdd("low:high:skip",instId);
+  }
   const queue = monitor.samples;
 
   // 1. 加入最新收益率
@@ -146,6 +151,7 @@ function monitorPosition(position) {
 // ==================== WebSocket ====================
 
 async function main() {
+  redis = await getRedis();
   const privateSocket = createSocket({
     name: "private",
     url: privateWsUrl,
