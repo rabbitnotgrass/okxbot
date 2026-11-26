@@ -144,7 +144,6 @@ async function main() {
 
       const coinInfo = coinMap.get(instrument.instId);
       let sz = calcSzByValue(coinInfo, 0.03);
-      console.log("sz", sz)
       const orderObj = {
         instId: instrument.instId,
         sz: sz?.sz,
