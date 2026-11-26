@@ -10,57 +10,58 @@ const privateWsUrl = "wss://ws.okx.com/ws/v5/private";
 const QUEUE_CONFIGS = {
   short: {
     name: "短周期",
-    length: 15,
+    length: 11,
     minSamples: 5,
-    riseThreshold: 0.17,     // 区间最低到最高需拉升至少 17%
-    pullbackThreshold: 0.03, // 从最高点回撤 3% 触发平仓（尽量贴近高点）
+    diffThreshold: 0.17,
   },
   long: {
     name: "长周期",
     length: 60,
     minSamples: 10,
-    riseThreshold: 0.45,     // 长周期需拉升至少 45%
-    pullbackThreshold: 0.05, // 长周期允许 5% 回撤再确认见顶
+    diffThreshold: 0.45,
   },
 };
 
-// 每个交易对独立维护状态
-const positionMonitors = new Map();
+// 每个交易对独立维护两个队列
+const positionQueues = new Map();
+
+// ==================== 创建队列 ====================
 
 function createMonitor() {
   return {
-    isClosing: false, // 防止重复下单
     short: {
       samples: [],
-      armed: false,      // 是否已进入“冲高待回落”观察状态
-      peakRatio: null,   // 本轮拉升记录的最高收益率
-      lastAlertDir: null,
+      lastTriggeredDirection: null,
     },
     long: {
       samples: [],
-      armed: false,
-      peakRatio: null,
-      lastAlertDir: null,
+      lastTriggeredDirection: null,
     },
   };
 }
 
 // ==================== 单个队列监控 ====================
 
-function analyzeQueue(instId, monitor, state, config, ratio, pos) {
-  const queue = state.samples;
+function analyzeQueue(instId, monitor, config, ratio, pos) {
+  const queue = monitor.samples;
 
+  // 1. 加入最新收益率
   queue.push(ratio);
+
+  // 2. 保持固定队列长度
   if (queue.length > config.length) {
     queue.shift();
   }
 
+  // 3. 样本不足，不进行判断
   if (queue.length < config.minSamples) {
     return;
   }
 
+  // 4. 查找最高值、最低值及位置
   let maxValue = queue[0];
   let minValue = queue[0];
+
   let maxIndex = 0;
   let minIndex = 0;
 
@@ -69,72 +70,52 @@ function analyzeQueue(instId, monitor, state, config, ratio, pos) {
       maxValue = queue[i];
       maxIndex = i;
     }
+
     if (queue[i] < minValue) {
       minValue = queue[i];
       minIndex = i;
     }
   }
 
+  // 5. 计算差值
   const diff = maxValue - minValue;
 
-  // 1. 监控日志（保留原有方向提示，避免未达阈值时刷屏）
-  if (diff >= config.riseThreshold) {
-    const direction = minIndex < maxIndex ? "low-to-high" : "high-to-low";
-    if (state.lastAlertDir !== direction) {
-      state.lastAlertDir = direction;
-      const diffPercent = (diff * 100).toFixed(4);
-      console.log(
-        `${instId} [${config.name} ${config.length}] ${
-          direction === "low-to-high" ? "收益率由低到高" : "收益率由高到低"
-        }，最低 ${(minValue * 100).toFixed(4)}%，最高 ${(maxValue * 100).toFixed(4)}%，差值 ${diffPercent} 个百分点。`
-      );
+  // 6. 未达到阈值，重置触发状态
+  if (diff < config.diffThreshold) {
+    monitor.lastTriggeredDirection = null;
+    return;
+  }
+
+  // 7. 判断高低点先后顺序
+  const direction = maxIndex < minIndex ? "high-to-low" : "low-to-high";
+
+  // 8. 同方向不重复触发
+  if (monitor.lastTriggeredDirection === direction) {
+    return;
+  }
+
+  monitor.lastTriggeredDirection = direction;
+
+  // 9. 输出监控信息
+  const diffPercent = (diff * 100).toFixed(4);
+
+  const message =
+    direction === "high-to-low"
+      ? `${instId} [${config.name} ${config.length}] 收益率由高到低，最高 ${(maxValue * 100).toFixed(4)}%，最低 ${(minValue * 100).toFixed(4)}%，差值 ${diffPercent} 个百分点。`
+      : `${instId} [${config.name} ${config.length}] 收益率由低到高，最低 ${(minValue * 100).toFixed(4)}%，最高 ${(maxValue * 100).toFixed(4)}%，差值 ${diffPercent} 个百分点。`;
+
+  console.log(message);
+  if(direction == "low-to-high" && Math.abs(pos) > 0 && instId != "AKE-USDT-SWAP") {
+    positionQueues.delete(instId);
+    const info = {
+      instId,
+      ordType: "optimal_limit_ioc",
+      tdMode: "isolated",
+      sz: Math.abs(pos),
+      side: Number(pos) > 0 ? "sell" : "buy",
     }
-
-    // 2. 低点先于高点，且涨幅达标 -> 进入“冲高跟踪”状态
-    if (minIndex < maxIndex) {
-      if (!state.armed) {
-        state.armed = true;
-        state.peakRatio = ratio;
-      } else if (ratio > state.peakRatio) {
-        // 持续创新高，抬高跟踪峰值，继续拿着不急着平
-        state.peakRatio = ratio;
-      }
-
-      // 检查是否从峰值回撤达到阈值
-      const pullback = state.peakRatio - ratio;
-      if (
-        state.peakRatio !== null &&
-        pullback >= config.pullbackThreshold &&
-        !monitor.isClosing &&
-        Math.abs(Number(pos)) > 0 &&
-        instId !== "AKE-USDT-SWAP"
-      ) {
-        monitor.isClosing = true;
-        state.armed = false;
-        state.peakRatio = null;
-
-        const info = {
-          instId,
-          ordType: "optimal_limit_ioc",
-          tdMode: "isolated",
-          sz: Math.abs(Number(pos)),
-          side: Number(pos) > 0 ? "sell" : "buy",
-        };
-
-        console.log(
-          `[触发回撤平仓] ${instId} [${config.name}] 峰值 ${(maxValue * 100).toFixed(2)}%，当前 ${(ratio * 100).toFixed(2)}%，回撤 ${(pullback * 100).toFixed(2)}%`,
-          info
-        );
-        order(info);
-      }
-    }
-  } else {
-    state.lastAlertDir = null;
-    // 如果回落太多、涨幅不再满足阈值，解除冲高锁定，等待下一波
-    if (diff < config.riseThreshold * 0.5) {
-      state.armed = false;
-      state.peakRatio = null;
-    }
+    console.log('尝试下单信息', info, pos);
+    order(info);
   }
 }
 
@@ -148,15 +129,18 @@ function monitorPosition(position) {
     return;
   }
 
-  let monitor = positionMonitors.get(instId);
+  // 获取或创建交易对监控器
+  let monitor = positionQueues.get(instId);
+
   if (!monitor) {
     monitor = createMonitor();
-    positionMonitors.set(instId, monitor);
+    positionQueues.set(instId, monitor);
   }
 
-  // 修复：两个队列都传入 pos
-  analyzeQueue(instId, monitor, monitor.short, QUEUE_CONFIGS.short, ratio, pos);
-  analyzeQueue(instId, monitor, monitor.long, QUEUE_CONFIGS.long, ratio, pos);
+  // 两个队列分别计算
+  analyzeQueue(instId, monitor.short, QUEUE_CONFIGS.short, ratio, pos);
+
+  analyzeQueue(instId, monitor.long, QUEUE_CONFIGS.long, ratio);
 }
 
 // ==================== WebSocket ====================
@@ -168,6 +152,7 @@ async function main() {
 
     onOpen(api) {
       const timestamp = Math.floor(Date.now() / 1000);
+
       api.send(
         createLoginMessage(
           timestamp,
@@ -203,6 +188,7 @@ async function main() {
           op: "subscribe",
           args,
         });
+
         return;
       }
 
@@ -215,27 +201,24 @@ async function main() {
 
       const channel = data.arg?.channel;
 
+      // 持仓更新
       if (channel === "positions") {
         for (const position of data.data) {
+          // 持仓已经清零，删除两个队列
           if (Number(position.pos) === 0) {
-            positionMonitors.delete(position.instId);
+            positionQueues.delete(position.instId);
             continue;
           }
+
           monitorPosition(position);
         }
+
         return;
       }
 
+      // 订单更新
       if (channel === "orders") {
-        // 如果有撤单或部分成交后不再继续平仓，可根据实际订单状态重置 isClosing
-        for (const ord of data.data) {
-          if (ord.instId && (ord.state === "canceled" || ord.state === "filled")) {
-            const mon = positionMonitors.get(ord.instId);
-            if (mon && ord.state === "canceled") {
-              mon.isClosing = false;
-            }
-          }
-        }
+        // 后续处理订单事件
       }
     },
   });
