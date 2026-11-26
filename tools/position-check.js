@@ -12,13 +12,13 @@ const QUEUE_CONFIGS = {
     name: "短周期",
     length: 11,
     minSamples: 5,
-    diffThreshold: 0.17,
+    diffThreshold: 0.16,
   },
   long: {
     name: "长周期",
     length: 60,
     minSamples: 10,
-    diffThreshold: 0.45,
+    diffThreshold: 0.55,
   },
 };
 
@@ -105,7 +105,7 @@ function analyzeQueue(instId, monitor, config, ratio, pos) {
       : `${instId} [${config.name} ${config.length}] 收益率由低到高，最低 ${(minValue * 100).toFixed(4)}%，最高 ${(maxValue * 100).toFixed(4)}%，差值 ${diffPercent} 个百分点。`;
 
   console.log(message);
-  if(direction == "low-to-high" && Math.abs(pos) > 0 && instId != "AKE-USDT-SWAP") {
+  if(direction == "low-to-high" && Math.abs(pos) > 0 && ratio > 0.1) {
     positionQueues.delete(instId);
     const info = {
       instId,

@@ -84,7 +84,7 @@ function checkExtreme(candles, windowSize, { strict = true } = {}) {
 
 async function main() {
   let instruments = await instrumentsPlus();
-  instruments = instruments.filter((e) => e.minSzVal <= 0.04);
+  instruments = instruments.filter((e) => e.minSzVal <= 0.05);
   const coinMap = new Map(
     instruments.map((e) => [
       e.instId,
@@ -176,11 +176,11 @@ async function main() {
       ) {
         lowHighArr.push(item);
       }
-      if (item.per > 8 && !positionArr.includes(instrument.instId)) {
+      if (item.per > 9 && !positionArr.includes(instrument.instId)) {
         orderArr.push(orderObj);
       }
     }
-    if (orderArr.length > 0) {
+    if (orderArr.length > 0 && positionArr.length <= 20) {
       orderArr = orderArr.slice(0, 20);
       batchOrders(orderArr).then((res) => console.log(res));
     }
