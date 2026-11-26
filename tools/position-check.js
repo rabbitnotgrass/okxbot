@@ -45,6 +45,7 @@ function createMonitor() {
 // ==================== 单个队列监控 ====================
 
 function analyzeQueue(instId, monitor, config, ratio, pos) {
+
   if(ratio < - 0.34) {
     console.log("出现负利率，加入跳过列表", instId);
     redis.sAdd("low:high:skip",instId);
@@ -111,7 +112,8 @@ function analyzeQueue(instId, monitor, config, ratio, pos) {
       : `${instId} [${config.name} ${config.length}] 收益率由低到高，最低 ${(minValue * 100).toFixed(4)}%，最高 ${(maxValue * 100).toFixed(4)}%，差值 ${diffPercent} 个百分点。`;
 
   console.log(message);
-  if(direction == "low-to-high" && Math.abs(pos) > 0 && ratio > 0.1) {
+  
+  if((direction == "low-to-high" && Math.abs(pos) > 0 && ratio > 0.1) || ratio > 0.69) {
     positionQueues.delete(instId);
     const info = {
       instId,
