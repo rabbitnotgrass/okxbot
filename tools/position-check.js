@@ -50,6 +50,19 @@ function analyzeQueue(instId, monitor, config, ratio, pos) {
     console.log("出现负利率，加入跳过列表", instId);
     redis.sAdd("low:high:skip",instId);
   }
+  if(ratio > 0.69) {
+    positionQueues.delete(instId);
+    const info = {
+      instId,
+      ordType: "optimal_limit_ioc",
+      tdMode: "isolated",
+      sz: Math.abs(pos),
+      side: Number(pos) > 0 ? "sell" : "buy",
+    }
+    console.log('盈利大于0.69平仓处理', info, pos);
+    order(info);
+    return;
+  }
   const queue = monitor.samples;
 
   // 1. 加入最新收益率
