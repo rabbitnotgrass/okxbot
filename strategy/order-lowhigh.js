@@ -182,7 +182,7 @@ async function main() {
         orderArr.push(orderObj);
       }
     }
-    if (orderArr.length > 0 && positionArr.length <= 20) {
+    if (orderArr.length > 0 && positionArr.length <= 30) {
       orderArr = orderArr.slice(0, 20);
       batchOrders(orderArr).then((res) => console.log(res));
     }
