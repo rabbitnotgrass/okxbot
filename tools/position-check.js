@@ -2,7 +2,7 @@ require("dotenv").config();
 
 const { instruments, accountLeverageInfo, positions, order } = require("../okxapis");
 const { createSocket, createLoginMessage } = require("../utils");
-const { getRedis } = require("./redis/util");
+const { getRedis } = require("../redis/util");
 
 const privateWsUrl = "wss://ws.okx.com/ws/v5/private";
 
