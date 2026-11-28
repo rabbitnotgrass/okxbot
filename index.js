@@ -415,7 +415,9 @@ async function main() {
       if (cha > coinObj.close20 && confirmed == 1) {
         let pinObj = {
           instId,
-          ...data.data[0]
+          o: open,
+          h: high,
+          l: low, c: close, vol, volCcy, volCcyQuote, ts
         }
         let beforeCandles = await historyCandles(instId, "1s", 300, Number(ts) - 1000);
         let pinAnalysis = pinDB.queryDirectionByPin(pinObj, beforeCandles);
