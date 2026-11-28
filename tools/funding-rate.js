@@ -37,7 +37,7 @@ async function main() {
           tdMode: "isolated",
           sz: coinInfo.minSz,
         };
-        orderArr.push(orderObj);
+        orderArr.push(orderObj, "accountA");
         console.log(new Date(Number(nextFundingTime)), fundingRate);
       }
       console.log(orderArr);
