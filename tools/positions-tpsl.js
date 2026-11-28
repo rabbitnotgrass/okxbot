@@ -52,8 +52,9 @@ async function main() {
       if (orderAlgo.length == 0 || orderAlgo[0].state != "live") {
         const slSide = position.pos < 0 ? "buy" : "sell";
         const tpTriggerPx = (
-          (parseFloat(position.liqPx) + parseFloat(position.avgPx)) /
-          2
+          (
+  parseFloat(position.avgPx) * (1 - 0.4) + parseFloat(position.liqPx) * 0.4
+)
         ).toFixed(instrument.dp);
         const info = {
           algoClOrdId,
