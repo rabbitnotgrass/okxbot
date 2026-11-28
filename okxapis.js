@@ -280,7 +280,7 @@ async function tickers(accountId = "default") {
 }
 
 // 资金费率
-async function fundingRate(item, accountId = "default") {
+async function publicFundingRate(item, accountId = "default") {
   const { client } = getClient(accountId);
 
   const arr = await client.get(`/public/funding-rate?instId=${item}`);
@@ -484,7 +484,7 @@ module.exports = {
   order,
   instruments,
   markPrice,
-  fundingRate,
+  publicFundingRate,
   ordersPendingAll,
   ordersPending,
   closePosition,

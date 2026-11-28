@@ -6,7 +6,7 @@ const {
   accountLeverageInfo,
   positions,
   batchOrders,
-  fundingRate,
+  publicFundingRate,
 } = require("../okxapis");
 const { createSocket, createLoginMessage, publicWsUrl } = require("../utils");
 const cron = require("node-cron");
@@ -18,20 +18,22 @@ async function main() {
   const task = cron.schedule(
     "59 59 * * * *",
     async (ctx) => {
+        console.log('计划时间:', ctx.dateLocalIso, '实际触发:', ctx.triggeredAt.toISOString());
       let orderArr = [];
-      let fundingRateArr = await fundingRate("ANY");
+      let fundingRateArr = await publicFundingRate("ANY");
       fundingRateArr = fundingRateArr.sort(
         (a, b) => Number(b.fundingRate) - Number(a.fundingRate),
       );
       for (const item of fundingRateArr) {
         const { fundingRate, nextFundingTime, instId } = item;
         const coinInfo = coinMap.get(instId);
-        if (!coinInfo || Math.abs(fundingRate) < 0.003) {
+        if (!coinInfo || Math.abs(fundingRate) < 0.003 || nextFundingTime - Date.now() > 1000 * 10) {
           continue;
         }
         let orderObj = {
           instId,
           ordType: "optimal_limit_ioc",
+          side: fundingRate > 0 ? "sell" : "buy",
           tdMode: "isolated",
           sz: coinInfo.minSz,
         };
@@ -39,6 +41,7 @@ async function main() {
         console.log(new Date(Number(nextFundingTime)), fundingRate);
       }
       console.log(orderArr);
+      batchOrders(orderArr);
     },
     {
       timezone: "Asia/Shanghai",
