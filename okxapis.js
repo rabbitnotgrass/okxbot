@@ -285,8 +285,7 @@ async function fundingRate(item, accountId = "default") {
 
   const arr = await client.get(`/public/funding-rate?instId=${item}`);
 
-  const element = arr[0];
-  return element.fundingRate;
+  return arr;
 }
 
 // 资金费率历史
