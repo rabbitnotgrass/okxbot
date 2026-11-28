@@ -50,7 +50,7 @@ function analyzeQueue(instId, monitor, config, ratio, pos) {
     console.log("出现负利率，加入跳过列表", instId);
     redis.sAdd("low:high:skip",instId);
   }
-  if(ratio > 0.69) {
+  if(ratio > 0.82) {
     positionQueues.delete(instId);
     const info = {
       instId,
