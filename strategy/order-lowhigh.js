@@ -85,7 +85,7 @@ function checkExtreme(candles, windowSize, { strict = true } = {}) {
 async function main() {
   redis = await getRedis();
   let instruments = await instrumentsPlus();
-  instruments = instruments.filter((e) => e.minSzVal <= 0.05);
+  instruments = instruments.filter((e) => e.minSzVal <= 0.06);
   const coinMap = new Map(
     instruments.map((e) => [
       e.instId,
@@ -143,7 +143,7 @@ async function main() {
       const item = { instId: instrument.instId, flag: 0 };
 
       const coinInfo = coinMap.get(instrument.instId);
-      let sz = calcSzByValue(coinInfo, 0.03);
+      let sz = calcSzByValue(coinInfo, 0.05);
       const orderObj = {
         instId: instrument.instId,
         sz: sz?.sz,
@@ -182,7 +182,7 @@ async function main() {
         orderArr.push(orderObj);
       }
     }
-    if (orderArr.length > 0 && positionArr.length <= 30) {
+    if (orderArr.length > 0 && positionArr.length <= 25) {
       orderArr = orderArr.slice(0, 20);
       batchOrders(orderArr).then((res) => console.log(res));
     }

@@ -11,9 +11,9 @@ const privateWsUrl = "wss://ws.okx.com/ws/v5/private";
 const QUEUE_CONFIGS = {
   short: {
     name: "短周期",
-    length: 11,
+    length: 10,
     minSamples: 5,
-    diffThreshold: 0.16,
+    diffThreshold: 0.15,
   },
   long: {
     name: "长周期",
@@ -161,7 +161,7 @@ function monitorPosition(position) {
   // 两个队列分别计算
   analyzeQueue(instId, monitor.short, QUEUE_CONFIGS.short, ratio, pos);
 
-  analyzeQueue(instId, monitor.long, QUEUE_CONFIGS.long, ratio);
+  // analyzeQueue(instId, monitor.long, QUEUE_CONFIGS.long, ratio);
 }
 
 // ==================== WebSocket ====================
