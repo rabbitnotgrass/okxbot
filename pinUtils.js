@@ -166,9 +166,10 @@ function updateAnalyseStatus(pinId, status = 1) {
 }
 
 // 查询全部插针
-function getAll() {
+function getAll(where) {
   return db.prepare(`
     SELECT * FROM pins
+    ${where}
     ORDER BY ts DESC
   `).all();
 }

@@ -130,7 +130,7 @@ function analyzePinData(pin, rawBefore, rawAfter) {
 }
 
 async function main() {
-  const pins = pinDB.getAll().filter((e) => Number(e.analyse) === 0);
+  const pins = pinDB.getAll('where analyse = 0');
   if (pins.length === 0) {
     console.log("没有待分析的插针数据");
     return;
