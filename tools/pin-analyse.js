@@ -136,8 +136,7 @@ async function main() {
     return;
   }
 
-  // 先测试 1 条
-  const testPin = pins[0];
+  for (const testPin of pins) {
   const { instId, ts } = testPin;
 
   const beforeCandles = await historyCandles(instId, "1s", 300, ts - 1000);
@@ -155,6 +154,7 @@ async function main() {
 
   pinDB.saveAnalysisBatch([analysisResult], 1);
   console.log("已写入 pin_analysis:", pinDB.getAnalysisByPinId(testPin.id));
+  }
 }
 
 main().catch((err) => {

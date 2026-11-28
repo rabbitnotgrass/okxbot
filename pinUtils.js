@@ -180,11 +180,214 @@ function getAnalysisByPinId(pinId) {
   `).get(pinId);
 }
 
+// 从单根 K 线提取插针自身特征
+function calcPinSelfFeatures(pin) {
+  const o = Number(pin.o);
+  const h = Number(pin.h);
+  const l = Number(pin.l);
+  const c = Number(pin.c);
+
+  if (![o, h, l, c].every(Number.isFinite) || o <= 0 || c <= 0) {
+    return null;
+  }
+
+  const rangeAbs = Math.max(h - l, 1e-12);
+  const upperWick = Math.max(h - Math.max(o, c), 0);
+  const lowerWick = Math.max(Math.min(o, c) - l, 0);
+  const bodyAbs = Math.abs(c - o);
+
+  return {
+    pin_ret: (c - o) / o,
+    upper_ratio: upperWick / rangeAbs,
+    lower_ratio: lowerWick / rangeAbs,
+    body_ratio: bodyAbs / rangeAbs,
+    pin_h: h,
+    pin_l: l,
+  };
+}
+
+// 从前 300 根 1s K 线提取对比特征
+function calcPre300Features(pinSelf, rawBefore) {
+  if (!pinSelf || !Array.isArray(rawBefore) || rawBefore.length === 0) {
+    return null;
+  }
+
+  const beforeAsc = rawBefore
+    .map((item) =>
+      Array.isArray(item)
+        ? { ts: Number(item[0]), o: Number(item[1]), h: Number(item[2]), l: Number(item[3]), c: Number(item[4]) }
+        : { ts: Number(item.ts), o: Number(item.o), h: Number(item.h), l: Number(item.l), c: Number(item.c) }
+    )
+    .filter((k) => Number.isFinite(k.ts) && Number.isFinite(k.c))
+    .sort((a, b) => a.ts - b.ts);
+
+  if (beforeAsc.length === 0) return null;
+
+  const firstPre = beforeAsc[0];
+  const lastPre = beforeAsc[beforeAsc.length - 1];
+  const preHigh = Math.max(...beforeAsc.map((k) => k.h));
+  const preLow = Math.min(...beforeAsc.map((k) => k.l));
+
+  return {
+    pre300_ret: firstPre.o > 0 ? (lastPre.c - firstPre.o) / firstPre.o : 0,
+    high_break_pct: preHigh > 0 ? (pinSelf.pin_h - preHigh) / preHigh : 0,
+    low_pierce_pct: preLow > 0 ? (preLow - pinSelf.pin_l) / preLow : 0,
+    pre300_range_pct: firstPre.o > 0 ? (preHigh - preLow) / firstPre.o : 0,
+  };
+}
+
+/**
+ * 根据当前插针 K 线 + 前 300 根 1s K 线查询后续方向建议
+ * @param {Object} pin - { instId?, o, h, l, c, ts? }
+ * @param {Array} beforeCandles - 前 300 根 1s K 线
+ * @param {Object} options - 查询与决策参数
+ */
+function queryDirectionByPin(pin, beforeCandles, options = {}) {
+  const {
+    horizonSec = 60,      // 30 | 60 | 120 | 300
+    sameInstOnly = false, // 是否限定同合约
+    minSamples = 5,       // 最少相似样本数
+    minWinRate = 0.6,     // 方向胜率阈值（0~1）
+    feeCost = 0.001,      // 预估双边手续费+滑点（如 0.1% = 0.001）
+  } = options;
+
+  const validHorizons = [30, 60, 120, 300];
+  const sec = validHorizons.includes(Number(horizonSec)) ? Number(horizonSec) : 60;
+  const retCol = `ret_${sec}s`;
+  const dirCol = `dir_${sec}s`;
+
+  const selfFeat = calcPinSelfFeatures(pin);
+  const preFeat = calcPre300Features(selfFeat, beforeCandles);
+
+  if (!selfFeat || !preFeat) {
+    return {
+      side: "none",
+      reason: "输入K线数据无效或为空",
+      matchedCount: 0,
+      features: null,
+    };
+  }
+
+  const curFeat = { ...selfFeat, ...preFeat };
+
+  // 1. 先做粗筛：影线结构与突破/刺穿方向尽量贴近当前插针（避免完全相反的形态混进来）
+  let sql = `
+    SELECT ${retCol} AS ret, ${dirCol} AS dir,
+           pin_ret, upper_ratio, lower_ratio, body_ratio,
+           pre300_ret, high_break_pct, low_pierce_pct, pre300_range_pct
+    FROM pin_analysis
+    WHERE ${retCol} IS NOT NULL
+      AND ${dirCol} IS NOT NULL
+      AND ABS(upper_ratio - ?) <= 0.25
+      AND ABS(lower_ratio - ?) <= 0.25
+      AND ABS(high_break_pct - ?) <= 0.01
+      AND ABS(low_pierce_pct - ?) <= 0.01
+  `;
+  const params = [
+    curFeat.upper_ratio,
+    curFeat.lower_ratio,
+    curFeat.high_break_pct,
+    curFeat.low_pierce_pct,
+  ];
+
+  if (sameInstOnly && pin.instId) {
+    sql += ` AND instId = ?`;
+    params.push(pin.instId);
+  }
+
+  let candidates = db.prepare(sql).all(...params);
+
+  // 如果严格粗筛样本太少，退一步按影线结构宽松匹配
+  if (candidates.length < minSamples) {
+    let fallbackSql = `
+      SELECT ${retCol} AS ret, ${dirCol} AS dir,
+             pin_ret, upper_ratio, lower_ratio, body_ratio,
+             pre300_ret, high_break_pct, low_pierce_pct, pre300_range_pct
+      FROM pin_analysis
+      WHERE ${retCol} IS NOT NULL
+        AND ${dirCol} IS NOT NULL
+        AND ABS(upper_ratio - ?) <= 0.35
+        AND ABS(lower_ratio - ?) <= 0.35
+    `;
+    const fallbackParams = [curFeat.upper_ratio, curFeat.lower_ratio];
+    if (sameInstOnly && pin.instId) {
+      fallbackSql += ` AND instId = ?`;
+      fallbackParams.push(pin.instId);
+    }
+    candidates = db.prepare(fallbackSql).all(...fallbackParams);
+  }
+
+  if (candidates.length < minSamples) {
+    return {
+      side: "none",
+      reason: `相似历史样本不足（${candidates.length}/${minSamples}）`,
+      matchedCount: candidates.length,
+      features: curFeat,
+    };
+  }
+
+  // 2. 计算特征距离并取最相近的最多 30 条样本
+  const scored = candidates
+    .map((row) => {
+      const dist =
+        Math.abs(row.upper_ratio - curFeat.upper_ratio) * 2 +
+        Math.abs(row.lower_ratio - curFeat.lower_ratio) * 2 +
+        Math.abs(row.high_break_pct - curFeat.high_break_pct) * 20 +
+        Math.abs(row.low_pierce_pct - curFeat.low_pierce_pct) * 20 +
+        Math.abs(row.pre300_ret - curFeat.pre300_ret) * 10 +
+        Math.abs(row.pin_ret - curFeat.pin_ret) * 10;
+      return { ...row, dist };
+    })
+    .sort((a, b) => a.dist - b.dist)
+    .slice(0, 30);
+
+  // 3. 统计涨跌占比与平均收益
+  const upRows = scored.filter((r) => Number(r.dir) === 1);
+  const downRows = scored.filter((r) => Number(r.dir) === -1);
+  const total = scored.length;
+
+  const upRatio = upRows.length / total;
+  const downRatio = downRows.length / total;
+
+  const avgUpRet =
+    upRows.length > 0
+      ? upRows.reduce((acc, r) => acc + Number(r.ret), 0) / upRows.length
+      : 0;
+  const avgDownRet =
+    downRows.length > 0
+      ? Math.abs(downRows.reduce((acc, r) => acc + Number(r.ret), 0) / downRows.length)
+      : 0;
+
+  let side = "none";
+  let reason = "未达到方向胜率或收益阈值";
+
+  if (upRatio >= minWinRate && upRatio >= downRatio && avgUpRet > feeCost) {
+    side = "buy";
+    reason = `看涨占比 ${(upRatio * 100).toFixed(1)}%，均涨 ${(avgUpRet * 100).toFixed(3)}%`;
+  } else if (downRatio >= minWinRate && downRatio > upRatio && avgDownRet > feeCost) {
+    side = "sell";
+    reason = `看跌占比 ${(downRatio * 100).toFixed(1)}%，均跌 ${(avgDownRet * 100).toFixed(3)}%`;
+  }
+
+  return {
+    side, // "buy" | "sell" | "none"
+    reason,
+    horizonSec: sec,
+    matchedCount: total,
+    upRatio,
+    downRatio,
+    avgUpRet,
+    avgDownRet,
+    features: curFeat,
+  };
+}
+
 module.exports = {
   db,
   insert,
   insertAnalysis,
   saveAnalysisBatch,
+  queryDirectionByPin,
   updateAnalyseStatus,
   getAll,
   getAnalysisByPinId,
