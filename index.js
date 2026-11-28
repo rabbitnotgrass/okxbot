@@ -424,9 +424,8 @@ async function main() {
         console.log("测试一下分析数据", pinObj, beforeCandles[0], beforeCandles.length,pinAnalysis)
         pinDB.insert(instId, open, high, low, close, vol, volCcy, volCcyQuote, Number(ts));
         coinObj.close20 = calculateLongLiqPx(close, coinObj.lever, coinObj.amount, coinObj.mmr);
-        const pinSide = getPinSide(open, high, low, close);
-        console.log(open, high, low, close, cha, coinObj.close20);
-        console.log("有插针哦", pinSide, coinObj.instId);
+        // const pinSide = getPinSide(open, high, low, close);
+        const pinSide = pinAnalysis.side;
         // 没有明确插针方向，不下单
         if (!pinSide) return;
 
