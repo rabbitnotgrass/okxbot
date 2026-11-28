@@ -8,7 +8,7 @@ const pinDB = require("./pinUtils");
 
 console.log("port: ", process.env.PORT);
 
-const { instrumentsPlus, tickers, order } = require("./okxapis");
+const { instrumentsPlus, tickers, order, historyCandles } = require("./okxapis");
 const { calculateLongLiqPx } = require("./utils");
 
 let redis;
@@ -397,7 +397,7 @@ async function main() {
         })),
       });
     },
-    onMessage(raw) {
+    async onMessage(raw) {
       const data = JSON.parse(raw);
       if (data.event === "error") {
         console.log("business error", data);
@@ -413,6 +413,13 @@ async function main() {
 
 
       if (cha > coinObj.close20 && confirmed == 1) {
+        let pinObj = {
+          instId,
+          ...data.data[0]
+        }
+        let beforeCandles = await historyCandles(instId, "1s", 300, Number(ts) - 1000);
+        let pinAnalysis = pinDB.queryDirectionByPin(pinObj, beforeCandles);
+        console.log("测试一下分析数据", pinAnalysis)
         pinDB.insert(instId, open, high, low, close, vol, volCcy, volCcyQuote, Number(ts));
         coinObj.close20 = calculateLongLiqPx(close, coinObj.lever, coinObj.amount, coinObj.mmr);
         const pinSide = getPinSide(open, high, low, close);
