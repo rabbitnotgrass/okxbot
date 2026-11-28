@@ -15,39 +15,43 @@ async function main() {
   let instruments = await instrumentsPlus();
   const coinMap = new Map(instruments.map((coin) => [coin.instId, coin]));
 
-  const task = cron.schedule(
-    "59 59 * * * *",
-    async (ctx) => {
-        console.log('计划时间:', ctx.dateLocalIso, '实际触发:', ctx.triggeredAt.toISOString());
-      let orderArr = [];
-      let fundingRateArr = await publicFundingRate("ANY");
-      fundingRateArr = fundingRateArr.sort(
-        (a, b) => Number(b.fundingRate) - Number(a.fundingRate),
-      );
-      for (const item of fundingRateArr) {
-        const { fundingRate, nextFundingTime, instId } = item;
-        const coinInfo = coinMap.get(instId);
-        if (!coinInfo || Math.abs(fundingRate) < 0.003 || nextFundingTime - Date.now() > 1000 * 10) {
-          continue;
-        }
-        let orderObj = {
-          instId,
-          ordType: "optimal_limit_ioc",
-          side: fundingRate > 0 ? "sell" : "buy",
-          tdMode: "isolated",
-          sz: coinInfo.minSz,
-        };
-        orderArr.push(orderObj, "accountA");
-        console.log(new Date(Number(nextFundingTime)), fundingRate);
+  const task = cron.schedule("59 59 * * * *", async (ctx) => {
+    console.log(
+      "计划时间:",
+      ctx.dateLocalIso,
+      "实际触发:",
+      ctx.triggeredAt.toISOString(),
+    );
+    let orderArr = [];
+    let fundingRateArr = await publicFundingRate("ANY");
+    fundingRateArr = fundingRateArr.sort(
+      (a, b) => Number(b.fundingRate) - Number(a.fundingRate),
+    );
+    for (const item of fundingRateArr) {
+      const { fundingRate, nextFundingTime, instId } = item;
+      const coinInfo = coinMap.get(instId);
+      if (
+        !coinInfo ||
+        Math.abs(fundingRate) < 0.003 ||
+        nextFundingTime - Date.now() > 1000 * 10
+      ) {
+        continue;
       }
-      console.log(orderArr);
+      let orderObj = {
+        instId,
+        ordType: "optimal_limit_ioc",
+        side: fundingRate > 0 ? "sell" : "buy",
+        tdMode: "isolated",
+        sz: coinInfo.minSz,
+      };
+      orderArr.push(orderObj, "accountA");
+      console.log(new Date(Number(nextFundingTime)), fundingRate);
+    }
+    console.log(orderArr);
+    if (orderArr.length > 0) {
       batchOrders(orderArr);
-    },
-    {
-      timezone: "Asia/Shanghai",
-      noOverlap: true,
-    },
-  );
+    }
+  });
 }
 
 main();
