@@ -419,7 +419,7 @@ async function main() {
         }
         let beforeCandles = await historyCandles(instId, "1s", 300, Number(ts) - 1000);
         let pinAnalysis = pinDB.queryDirectionByPin(pinObj, beforeCandles);
-        console.log("测试一下分析数据", pinAnalysis)
+        console.log("测试一下分析数据", pinObj, beforeCandles[0], beforeCandles.length,pinAnalysis)
         pinDB.insert(instId, open, high, low, close, vol, volCcy, volCcyQuote, Number(ts));
         coinObj.close20 = calculateLongLiqPx(close, coinObj.lever, coinObj.amount, coinObj.mmr);
         const pinSide = getPinSide(open, high, low, close);
