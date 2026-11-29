@@ -32,8 +32,8 @@ async function main() {
       const coinInfo = coinMap.get(instId);
       if (
         !coinInfo ||
-        Math.abs(fundingRate) < 0.003 ||
-        nextFundingTime - Date.now() > 1000 * 10
+        Math.abs(fundingRate) < 0.002 ||
+        Number(nextFundingTime) - Date.now() > 1000 * 60
       ) {
         continue;
       }
