@@ -15,7 +15,7 @@ async function main() {
   let instruments = await instrumentsPlus();
   const coinMap = new Map(instruments.map((coin) => [coin.instId, coin]));
 
-  const task = cron.schedule("59 59 * * * *", async (ctx) => {
+  const task = cron.schedule("59 32 * * * *", async (ctx) => {
     console.log(
       "计划时间:",
       ctx.dateLocalIso,
@@ -27,13 +27,14 @@ async function main() {
     fundingRateArr = fundingRateArr.sort(
       (a, b) => Number(b.fundingRate) - Number(a.fundingRate),
     );
+    console.log();
     for (const item of fundingRateArr) {
-      const { fundingRate, nextFundingTime, instId } = item;
+      const { fundingRate, fundingTime, instId } = item;
       const coinInfo = coinMap.get(instId);
       if (
         !coinInfo ||
         Math.abs(fundingRate) < 0.002 ||
-        Number(nextFundingTime) - Date.now() > 1000 * 60
+        Number(fundingTime) - Date.now() > 1000 * 60
       ) {
         continue;
       }
@@ -45,7 +46,6 @@ async function main() {
         sz: coinInfo.minSz,
       };
       orderArr.push(orderObj, "accountA");
-      console.log(new Date(Number(nextFundingTime)), fundingRate);
     }
     console.log(orderArr);
     if (orderArr.length > 0) {
