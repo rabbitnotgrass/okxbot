@@ -49,7 +49,7 @@ async function main() {
     }
     console.log(orderArr, "accountA");
     if (orderArr.length > 0) {
-      batchOrders(orderArr);
+      batchOrders(orderArr).then(res => console.log(res))
     }
   });
 }
