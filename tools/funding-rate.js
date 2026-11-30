@@ -33,7 +33,7 @@ async function main() {
       const coinInfo = coinMap.get(instId);
       if (
         !coinInfo ||
-        Math.abs(fundingRate) < 0.002 ||
+        Math.abs(fundingRate) < 0.003 ||
         Number(fundingTime) - Date.now() > 1000 * 60
       ) {
         continue;
@@ -45,9 +45,9 @@ async function main() {
         tdMode: "isolated",
         sz: coinInfo.minSz,
       };
-      orderArr.push(orderObj, "accountA");
+      orderArr.push(orderObj);
     }
-    console.log(orderArr);
+    console.log(orderArr, "accountA");
     if (orderArr.length > 0) {
       batchOrders(orderArr);
     }
