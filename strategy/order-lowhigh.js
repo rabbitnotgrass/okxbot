@@ -11,8 +11,7 @@ const {
 const { createSocket, businessWsUrl } = require("../utils");
 
 const { getRedis } = require("../redis/util");
-const { Redis } = require("@upstash/redis");
-const upRedis = Redis.fromEnv();
+
 
 const WINDOWS = [20, 40, 60, 90, 120, 180, 300];
 const MAX_CANDLES = 300;
@@ -190,7 +189,7 @@ async function main() {
     }
 
     const redisKey = "okx:lowhigh:1s";
-    await upRedis.set(redisKey, JSON.stringify(lowHighArr));
+    await redis.set(redisKey, JSON.stringify(lowHighArr));
 
     // console.log("当前创新高/低合约数", lowHighArr);
   }, 1000 * 5);
