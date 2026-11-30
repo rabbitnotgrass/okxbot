@@ -86,7 +86,7 @@ function checkExtreme(candles, windowSize, { strict = true } = {}) {
 async function main() {
   redis = await getRedis();
   let instruments = await instrumentsPlus();
-  instruments = instruments.filter((e) => e.minSzVal <= 0.06);
+  instruments = instruments.filter((e) => e.minSzVal <= 0.3);
   const coinMap = new Map(
     instruments.map((e) => [
       e.instId,
@@ -189,9 +189,10 @@ async function main() {
     }
 
     const redisKey = "okx:lowhigh:1s";
+
     await redis.set(redisKey, JSON.stringify(lowHighArr));
 
-    // console.log("当前创新高/低合约数", lowHighArr);
+    console.log("当前创新高/低合约数", lowHighArr.length);
   }, 1000 * 5);
 }
 
