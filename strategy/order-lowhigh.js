@@ -184,7 +184,7 @@ async function main() {
     }
     if (orderArr.length > 0 && positionArr.length <= 25) {
       orderArr = orderArr.slice(0, 20);
-      batchOrders(orderArr).then((res) => console.log(res));
+      // batchOrders(orderArr).then((res) => console.log(res));
     }
 
     const redisKey = "okx:lowhigh:1s";
