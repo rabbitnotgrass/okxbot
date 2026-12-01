@@ -412,7 +412,7 @@ async function main() {
       if (!coinObj) return; // 阈值没算出来就不下单
 
 
-      if (cha > coinObj.close10 && confirmed == 1) {
+      if (cha > coinObj.close20 && confirmed == 1) {
         let pinObj = {
           instId,
           o: open,
