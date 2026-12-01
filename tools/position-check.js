@@ -126,7 +126,7 @@ function analyzeQueue(instId, monitor, config, ratio, pos) {
 
   console.log(message);
   
-  if((direction == "low-to-high" && Math.abs(pos) > 0 && ratio > 0.1) || ratio > 0.75) {
+  if((direction == "low-to-high" && Math.abs(pos) > 0 && ratio > 0.3) || ratio > 0.75) {
     positionQueues.delete(instId);
     const info = {
       instId,
