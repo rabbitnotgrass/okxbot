@@ -16,9 +16,7 @@ async function main() {
       instrumentsPlus(),
       ordersAlgoPending(),
     ]);
-    const   coinMap = new Map(
-  instruments.map((coin) => [coin.instId, coin])
-);
+    const coinMap = new Map(instruments.map((coin) => [coin.instId, coin]));
 
     const activeIds = new Set(
       positionsData.map((p) => `${p.instId.replaceAll("-", "")}sl`),
@@ -47,14 +45,13 @@ async function main() {
     for (const position of positionsData) {
       const algoClOrdId = `${position.instId.replaceAll("-", "")}sl`;
       const instrument = coinMap.get(position.instId);
-      
+
       const orderAlgo = await tradeOrderAlgoGet(algoClOrdId);
       if (orderAlgo.length == 0 || orderAlgo[0].state != "live") {
         const slSide = position.pos < 0 ? "buy" : "sell";
         const tpTriggerPx = (
-          (
-  parseFloat(position.avgPx) * (1 - 0.4) + parseFloat(position.liqPx) * 0.4
-)
+          parseFloat(position.avgPx) * (1 - 0.4) +
+          parseFloat(position.liqPx) * 0.4
         ).toFixed(instrument.dp);
         const info = {
           algoClOrdId,
@@ -77,7 +74,7 @@ async function main() {
 // 避免 setInterval 导致任务重叠
 async function loop() {
   await main();
-  setTimeout(loop, 3000);
+  setTimeout(loop, 1000);
 }
 
 loop();
