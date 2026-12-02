@@ -278,6 +278,37 @@ function calculateLongLiqPx(
   return (margin - amount * openPx) / (amount * (mmr + feeRate - 1));
 }
 
+/**
+ * 计算做多盈亏平衡价格
+ * @param {number} openPx 开仓均价
+ * @param {number} amount 持仓数量（币数，如 BTC 个数；若算张数需先乘以面值）
+ * @param {number} openFeeRate 开仓手续费率（默认 Taker 0.05%）
+ * @param {number} closeFeeRate 平仓手续费率（默认 Taker 0.05%）
+ * @param {number} fundingCost 累计净支出资金费（USDT，收钱填负数）
+ */
+function calculateLongBreakEvenPx(
+  openPx,
+  amount = 1,
+  openFeeRate = 0.0005,
+  closeFeeRate = 0.0005,
+  fundingCost = 0,
+) {
+  return (openPx * (1 + openFeeRate) + fundingCost / amount) / (1 - closeFeeRate);
+}
+
+/**
+ * 计算做空盈亏平衡价格
+ */
+function calculateShortBreakEvenPx(
+  openPx,
+  amount = 1,
+  openFeeRate = 0.0005,
+  closeFeeRate = 0.0005,
+  fundingCost = 0,
+) {
+  return (openPx * (1 - openFeeRate) - fundingCost / amount) / (1 + closeFeeRate);
+}
+
 
 
 module.exports = {

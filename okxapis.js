@@ -279,8 +279,8 @@ async function tickers(accountId = "default") {
   return client.get("/market/tickers?instType=SWAP");
 }
 
-// 资金费率
-async function publicFundingRate(item, accountId = "default") {
+// 资金费率 https://www.okx.com/docs-v5/zh/#public-data-rest-api-get-funding-rate
+async function publicFundingRate(item = "ANY", accountId = "default") {
   const { client } = getClient(accountId);
 
   const arr = await client.get(`/public/funding-rate?instId=${item}`);
