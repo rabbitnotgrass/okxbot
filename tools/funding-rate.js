@@ -15,7 +15,7 @@ async function main() {
   let instruments = await instrumentsPlus();
   const coinMap = new Map(instruments.map((coin) => [coin.instId, coin]));
 
-  const task = cron.schedule("59 59 * * * *", async (ctx) => {
+  const task = cron.schedule("58 59 * * * *", async (ctx) => {
     console.log(
       "计划时间:",
       ctx.dateLocalIso,
@@ -40,7 +40,7 @@ async function main() {
       }
       let orderObj = {
         instId,
-        ordType: "optimal_limit_ioc",
+        ordType: "market",
         side: fundingRate > 0 ? "sell" : "buy",
         tdMode: "isolated",
         sz: coinInfo.minSz,
