@@ -194,7 +194,7 @@ async function evaluateInstrument(instId) {
         ? (Number(bidPx) + Number(coinInfo.close100)).toFixed(coinInfo.dp)
         : (Number(askPx) - Number(coinInfo.close100)).toFixed(coinInfo.dp);
 
-        const sz = calcSzByValue(coinInfo, 0.1).sz;
+        const sz = calcSzByValue(coinInfo, 0.02).sz;
     const orderObj = {
       clOrdId,
       instId,
