@@ -309,6 +309,40 @@ function calculateShortBreakEvenPx(
   return (openPx * (1 - openFeeRate) - fundingCost / amount) / (1 + closeFeeRate);
 }
 
+function decimalsOf(str) {
+  const s = String(str);
+  return s.includes(".") ? s.split(".")[1].length : 0;
+}
+
+function perContractValue(coin) {
+  const ctVal = Number(coin.ctVal);
+  return coin.ctType === "inverse" ? ctVal : Number(coin.price) * ctVal;
+}
+/**
+ * 指定价值 -> 下单张数（四舍五入到 lotSz 的整数倍，且不小于 minSz）
+ * @param targetValue 指定价值（最大杠杆下的保证金，与 minSzVal 同口径）
+ * @param mode        'round' 四舍五入（默认，可能略超过指定价值）| 'floor' 向下取整（保证不超过）
+ */
+const calcSzByValue = function calcSzByValue(coin, targetValue, mode = "floor") {
+  const lotSz = Number(coin.lotSz);
+  const minSz = Number(coin.minSz);
+
+  // 每一步（lotSz 张）对应的价值
+  const stepValue = (perContractValue(coin) * lotSz) / Number(coin.lever);
+
+  // 1e-9 防止浮点误差，如 29.999999999 被 floor 成 29
+  const raw = targetValue / stepValue + 1e-9;
+  const steps = mode === "floor" ? Math.floor(raw) : Math.round(raw);
+  const sz = steps * lotSz;
+
+  if (sz < minSz - 1e-12) return null; // 指定价值不够最小下单量
+
+  return {
+    sz: sz.toFixed(decimalsOf(coin.lotSz)), // 下单用字符串
+    val: (sz * stepValue) / lotSz, // 实际对应价值
+  };
+}
+
 
 
 module.exports = {
@@ -318,5 +352,6 @@ module.exports = {
   privateWsUrl,
   businessWsUrl,
   getPositionBar,
-  calculateLongLiqPx
+  calculateLongLiqPx,
+  calcSzByValue
 };

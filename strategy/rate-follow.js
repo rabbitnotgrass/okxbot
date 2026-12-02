@@ -13,6 +13,7 @@ const {
   createLoginMessage,
   publicWsUrl,
   privateWsUrl,
+  calcSzByValue
 } = require("../utils");
 
 let redis;
@@ -189,16 +190,17 @@ async function evaluateInstrument(instId) {
     const tpPx = isLiqRecovery
       ? state.firstTpPx
       : targetSide === "buy"
-        ? (Number(bidPx) + Number(coinInfo.close50)).toFixed(coinInfo.dp)
-        : (Number(askPx) - Number(coinInfo.close50)).toFixed(coinInfo.dp);
+        ? (Number(bidPx) + Number(coinInfo.close100)).toFixed(coinInfo.dp)
+        : (Number(askPx) - Number(coinInfo.close100)).toFixed(coinInfo.dp);
 
+        const sz = calcSzByValue(coinInfo, 0.1)
     const orderObj = {
       clOrdId,
       instId,
       ordType: "limit",
       side: targetSide,
       px: targetPx,
-      sz: coinInfo.minSz,
+      sz,
       tdMode: "isolated",
       attachAlgoOrds: [
         {
