@@ -15,7 +15,7 @@ async function main() {
   let instruments = await instrumentsPlus();
   const coinMap = new Map(instruments.map((coin) => [coin.instId, coin]));
 
-  const task = cron.schedule("56 59 * * * *", async (ctx) => {
+  const task = cron.schedule("54 59 * * * *", async (ctx) => {
     console.log(
       "计划时间:",
       ctx.dateLocalIso,
