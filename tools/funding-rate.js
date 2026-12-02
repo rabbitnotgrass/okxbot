@@ -49,8 +49,9 @@ async function main() {
     }
     console.log(orderArr, "accountA");
     if (orderArr.length > 0) {
-      await sendEmail("资金费率套利已启动", `找到${orderArr.length}个套利机会`);
+      console.log(Date.now(), "下单时间");
       batchOrders(orderArr, "accountA").then(res => console.log(res))
+      sendEmail("资金费率套利已启动", `找到${orderArr.length}个套利机会`);
     }
   });
 }
