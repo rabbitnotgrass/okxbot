@@ -43,9 +43,7 @@ async function sendEmail(subject, content) {
   }
 }
 
-module.exports = {
-  sendEmail,
-};
+
 
 
 /**
@@ -395,5 +393,6 @@ module.exports = {
   businessWsUrl,
   getPositionBar,
   calculateLongLiqPx,
-  calcSzByValue
+  calcSzByValue,
+  sendEmail
 };
