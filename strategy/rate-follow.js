@@ -1,4 +1,4 @@
-// 资金费率跟随（Public/Private 双 WS 驱动 + 飞行锁防重 + 批量节流 + 强平继承首次止盈）
+// 资金费率跟随（Public/Private 双 WS 驱动 + 飞行锁防重 + 批量节流 + 强平继承首次止盈 + 止盈后 fundingTime+10s 再下单）
 require("dotenv").config();
 const {
   instrumentsPlus,
@@ -23,6 +23,7 @@ const CONFIG = {
   MAX_COINS: 40, // 测试阶段限制5个；全量跑时改为 Infinity
   PRICE_DEVIATION: 0.001, // 盘口价格偏离超过 0.1% 才撤单重挂，防限频
   LIQ_COOLDOWN_MS: 3000, // 强平后冷却 3 秒再重挂，避开插针剧烈波动
+  AFTER_TP_FUNDING_DELAY_MS: 10000, // 止盈后需等待 fundingTime + 10s 才允许下次下单
   MAX_LIQ_RETRIES: 3, // 单轮最大强平重挂次数，防单边连环爆仓
   BLACKLIST_SEC: 3600, // 触发熔断后拉黑 1 小时
   BATCH_SIZE: 20, // OKX 批量接口单次上限 20
@@ -33,6 +34,7 @@ const CONFIG = {
 // 内存实时缓存
 const coinMap = new Map(); // 合约基础信息
 const rateMap = new Map(); // 实时资金费率
+const fundingTimeMap = new Map(); // 资金费结算时间戳 (ms)
 const tickerMap = new Map(); // 实时盘口价格
 const markPxMap = new Map(); // 实时标记价格
 const posLiqMap = new Map(); // 实时持仓强平价 (由 private positions 维护)
@@ -78,6 +80,7 @@ async function getCoinState(instId) {
     clOrdId: data.clOrdId || "",
     liqCount: Number(data.liqCount || 0),
     cooldownUntil: Number(data.cooldownUntil || 0),
+    nextAllowedAt: Number(data.nextAllowedAt || 0),
   };
 }
 
@@ -123,6 +126,13 @@ async function evaluateInstrument(instId) {
 
     // 2. 强平冷却期内跳过
     if (state.cooldownUntil && now < state.cooldownUntil) return;
+
+    // 2.1 止盈后需等待 fundingTime + 10s 才允许下次下单
+    if (state.nextAllowedAt && now < state.nextAllowedAt) return;
+    if (state.nextAllowedAt && now >= state.nextAllowedAt) {
+      state.nextAllowedAt = 0;
+      await setCoinState(instId, { ...state, nextAllowedAt: 0 });
+    }
 
     // 3. 持仓中跳过（等待止盈或强平）
     if (state.status === "HOLDING") return;
@@ -209,6 +219,7 @@ async function evaluateInstrument(instId) {
         clOrdId,
         liqCount: state.liqCount || 0,
         cooldownUntil: 0,
+        nextAllowedAt: 0,
       },
     });
   } finally {
@@ -271,6 +282,9 @@ function initPublicSocket(instIds) {
         await evaluateInstrument(instId);
       } else if (channel === "funding-rate") {
         rateMap.set(instId, item);
+        if (item.fundingTime) {
+          fundingTimeMap.set(instId, Number(item.fundingTime));
+        }
         await evaluateInstrument(instId);
       }
     },
@@ -360,11 +374,29 @@ function initPrivateSocket() {
             state === "filled" &&
             (reduceOnly === "true" || reduceOnly === true)
           ) {
+            const rawFundingTime =
+              fundingTimeMap.get(instId) ||
+              Number(rateMap.get(instId)?.fundingTime || 0);
+            const nextAllowedAt =
+              rawFundingTime > 0
+                ? rawFundingTime + CONFIG.AFTER_TP_FUNDING_DELAY_MS
+                : Date.now();
+
+            posLiqMap.delete(instId);
             console.log(
-              `[止盈触发成功] ${instId} 平仓均价:${avgPx}，本轮结束，重置等待下次信号`
+              `[止盈触发成功] ${instId} 平仓均价:${avgPx}，本轮结束；最早下次下单时间:${new Date(nextAllowedAt).toISOString()}`
             );
-            await resetCoinState(instId);
-            await evaluateInstrument(instId);
+
+            await setCoinState(instId, {
+              status: "IDLE",
+              side: "",
+              firstTpPx: "",
+              orderPx: "",
+              clOrdId: "",
+              liqCount: 0,
+              cooldownUntil: 0,
+              nextAllowedAt,
+            });
             continue;
           }
 
@@ -432,6 +464,7 @@ async function handleLiquidation(instId, current) {
     orderPx: "",
     liqCount: nextLiqCount,
     cooldownUntil: Date.now() + CONFIG.LIQ_COOLDOWN_MS,
+    nextAllowedAt: current.nextAllowedAt || 0,
   });
 }
 
@@ -508,7 +541,7 @@ async function flushBatchQueues() {
         }
       }
 
-      // 3. 定时巡检所有合约（确保冷却结束的强平重挂单能及时触发）
+      // 3. 定时巡检所有合约（确保冷却结束或到达 fundingTime+10s 的单子能及时触发）
       for (const instId of targetInstIds) {
         await evaluateInstrument(instId);
       }
@@ -530,11 +563,20 @@ async function main() {
     tickers(),
   ]);
 
-  fundingRates.forEach((e) => rateMap.set(e.instId, e));
+  fundingRates.forEach((e) => {
+    rateMap.set(e.instId, e);
+    if (e.fundingTime) {
+      fundingTimeMap.set(e.instId, Number(e.fundingTime));
+    }
+  });
   tickersData.forEach((e) => tickerMap.set(e.instId, e));
 
   const filtered = instruments
-    .filter((e) => Number(e.lever) > CONFIG.MIN_LEVER && Math.abs(rateMap.get(e.instId).fundingRate) > 0)
+    .filter(
+      (e) =>
+        Number(e.lever) > CONFIG.MIN_LEVER &&
+        Math.abs(rateMap.get(e.instId)?.fundingRate) > 0
+    )
     .sort((a, b) => a.minValue - b.minValue)
     .slice(0, CONFIG.MAX_COINS);
 
