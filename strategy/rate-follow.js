@@ -20,7 +20,7 @@ let redis;
 // ================= 策略与风控配置 =================
 const CONFIG = {
   MIN_LEVER: 20, // 最低杠杆过滤
-  MAX_COINS: 10, // 测试阶段限制5个；全量跑时改为 Infinity
+  MAX_COINS: 5, // 测试阶段限制5个；全量跑时改为 Infinity
   PRICE_DEVIATION: 0.001, // 盘口价格偏离超过 0.1% 才撤单重挂，防限频
   LIQ_COOLDOWN_MS: 3000, // 强平后冷却 3 秒再重挂，避开插针剧烈波动
   MAX_LIQ_RETRIES: 3, // 单轮最大强平重挂次数，防单边连环爆仓
@@ -54,7 +54,9 @@ function chunkArray(arr, size = CONFIG.BATCH_SIZE) {
 
 // 生成符合 OKX 规范的唯一 clOrdId（纯字母数字，最长32位）
 function genClOrdId(prefix) {
-  return (prefix + "follow").slice(0, 32);
+  const suffix =
+    Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  return (prefix + "f" + suffix).slice(0, 32);
 }
 
 // ================= Redis 状态机 =================
