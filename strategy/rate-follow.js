@@ -54,9 +54,7 @@ function chunkArray(arr, size = CONFIG.BATCH_SIZE) {
 
 // 生成符合 OKX 规范的唯一 clOrdId（纯字母数字，最长32位）
 function genClOrdId(prefix) {
-  const suffix =
-    Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-  return (prefix + "f" + suffix).slice(0, 32);
+  return (prefix + "follow").slice(0, 32);
 }
 
 // ================= Redis 状态机 =================
