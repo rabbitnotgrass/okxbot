@@ -22,7 +22,7 @@ let redis;
 // ================= 策略与风控配置 =================
 const CONFIG = {
   MIN_LEVER: 20, // 最低杠杆过滤
-  MAX_COINS: 40, // 测试阶段限制5个；全量跑时改为 Infinity
+  MAX_COINS: 30, // 测试阶段限制5个；全量跑时改为 Infinity
   PRICE_DEVIATION: 0.001, // 盘口价格偏离超过 0.1% 才撤单重挂，防限频
   LIQ_COOLDOWN_MS: 3000, // 强平后冷却 3 秒再重挂，避开插针剧烈波动
   AFTER_TP_FUNDING_DELAY_MS: 10000, // 止盈后需等待 fundingTime + 10s 才允许下次下单
