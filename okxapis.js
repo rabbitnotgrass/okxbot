@@ -223,7 +223,7 @@ async function instrumentsPlus(accountId = "default") {
   );
 
   return arr
-    .filter((e) => e.instId.endsWith("-USDT-SWAP") && e.state === "live")
+    .filter((e) => e.instId.endsWith("-USDT-SWAP") && e.state === "live" && Number(e.lever) >= 10)
     .map((e) => {
       const price = lastMap.get(e.instId) || 0;
       const ctMult = e.ctMult ? parseFloat(e.ctMult) : 1;
