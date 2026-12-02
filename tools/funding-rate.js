@@ -8,7 +8,7 @@ const {
   batchOrders,
   publicFundingRate,
 } = require("../okxapis");
-const { createSocket, createLoginMessage, publicWsUrl } = require("../utils");
+const { createSocket, createLoginMessage, publicWsUrl, sendEmail } = require("../utils");
 const cron = require("node-cron");
 
 async function main() {
@@ -49,6 +49,7 @@ async function main() {
     }
     console.log(orderArr, "accountA");
     if (orderArr.length > 0) {
+      await sendEmail("资金费率套利已启动", `找到${orderArr.length}个套利机会`);
       batchOrders(orderArr, "accountA").then(res => console.log(res))
     }
   });
