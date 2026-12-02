@@ -13,7 +13,8 @@ const {
   createLoginMessage,
   publicWsUrl,
   privateWsUrl,
-  calcSzByValue
+  calcSzByValue,
+  sendEmail
 } = require("../utils");
 
 let redis;
@@ -449,6 +450,7 @@ async function handleLiquidation(instId, current) {
     console.warn(
       `[熔断拉黑] ${instId} 连续强平超过 ${CONFIG.MAX_LIQ_RETRIES} 次，暂停 ${CONFIG.BLACKLIST_SEC} 秒`
     );
+    sendEmail('资金费率强平警告', `[熔断拉黑] ${instId} 连续强平超过 ${CONFIG.MAX_LIQ_RETRIES} 次，暂停 ${CONFIG.BLACKLIST_SEC} 秒`);
     await resetCoinState(instId);
     await redis.set(getBlacklistKey(instId), "1", { EX: CONFIG.BLACKLIST_SEC });
     return;
@@ -577,7 +579,7 @@ async function main() {
     .filter(
       (e) =>
         Number(e.lever) > CONFIG.MIN_LEVER &&
-        Math.abs(rateMap.get(e.instId)?.fundingRate) > 0
+        Math.abs(rateMap.get(e.instId)?.fundingRate) > 0.0001
     )
     .sort((a, b) => a.minValue - b.minValue)
     .slice(0, CONFIG.MAX_COINS);
