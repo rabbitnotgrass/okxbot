@@ -579,7 +579,7 @@ async function main() {
     .filter(
       (e) =>
         Number(e.lever) > CONFIG.MIN_LEVER &&
-        Math.abs(rateMap.get(e.instId)?.fundingRate) > 0.0001
+        Math.abs(rateMap.get(e.instId)?.fundingRate) > 0
     )
     .sort((a, b) => a.minValue - b.minValue)
     .slice(0, CONFIG.MAX_COINS);
