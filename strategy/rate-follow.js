@@ -20,7 +20,7 @@ let redis;
 // ================= 策略与风控配置 =================
 const CONFIG = {
   MIN_LEVER: 20, // 最低杠杆过滤
-  MAX_COINS: 5, // 测试阶段限制5个；全量跑时改为 Infinity
+  MAX_COINS: 40, // 测试阶段限制5个；全量跑时改为 Infinity
   PRICE_DEVIATION: 0.001, // 盘口价格偏离超过 0.1% 才撤单重挂，防限频
   LIQ_COOLDOWN_MS: 3000, // 强平后冷却 3 秒再重挂，避开插针剧烈波动
   MAX_LIQ_RETRIES: 3, // 单轮最大强平重挂次数，防单边连环爆仓
@@ -534,7 +534,7 @@ async function main() {
   tickersData.forEach((e) => tickerMap.set(e.instId, e));
 
   const filtered = instruments
-    .filter((e) => Number(e.lever) > CONFIG.MIN_LEVER)
+    .filter((e) => Number(e.lever) > CONFIG.MIN_LEVER && Math.abs(rateMap.get(e.instId).fundingRate) > 0)
     .sort((a, b) => a.minValue - b.minValue)
     .slice(0, CONFIG.MAX_COINS);
 
