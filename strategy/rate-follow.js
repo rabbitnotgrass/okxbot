@@ -1,4 +1,4 @@
-// 资金费率跟随（Public/Private 双 WS 驱动 + 批量节流 + 强平继承首次止盈）
+// 资金费率跟随（Public/Private 双 WS 驱动 + 飞行锁防重 + 批量节流 + 强平继承首次止盈）
 require("dotenv").config();
 const {
   instrumentsPlus,
@@ -38,9 +38,10 @@ const markPxMap = new Map(); // 实时标记价格
 const posLiqMap = new Map(); // 实时持仓强平价 (由 private positions 维护)
 let targetInstIds = [];
 
-// 待处理的批量任务队列（去重防并发冲突）
+// 待处理的批量任务队列与同步飞行锁（彻底杜绝重复下单）
 const pendingOrdersMap = new Map(); // instId -> { orderObj, nextState }
 const pendingCancelsMap = new Map(); // instId -> { instId, clOrdId, resetTp }
+const inflightSet = new Set(); // 同步锁：正在评估、正在发单、或正在撤单的合约
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -52,7 +53,7 @@ function chunkArray(arr, size = CONFIG.BATCH_SIZE) {
   return res;
 }
 
-// 生成符合 OKX 规范的唯一 clOrdId（纯字母数字，最长32位）
+// 生成符合 OKX 规范的唯一 clOrdId（纯字母数字，最长32位，防历史订单推送冲突）
 function genClOrdId(prefix) {
   const suffix =
     Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
@@ -93,117 +94,126 @@ async function resetCoinState(instId) {
   posLiqMap.delete(instId);
 }
 
-// ================= 核心状态评估函数（供 WS 事件实时调用） =================
+// ================= 核心状态评估函数（带同步锁防并发重入） =================
 async function evaluateInstrument(instId) {
   if (!coinMap.has(instId)) return;
 
-  // 1. 黑名单熔断检查
-  const isBlacklisted = await redis.exists(getBlacklistKey(instId));
-  if (isBlacklisted) return;
-
-  const coinInfo = coinMap.get(instId);
-  const coinTicker = tickerMap.get(instId);
-  const rateInfo = rateMap.get(instId);
-  if (!coinInfo || !coinTicker || !rateInfo) return;
-
-  const state = await getCoinState(instId);
-  const now = Date.now();
-
-  // 2. 强平冷却期内跳过
-  if (state.cooldownUntil && now < state.cooldownUntil) return;
-
-  // 3. 持仓中跳过（等待止盈或强平）
-  if (state.status === "HOLDING") return;
-
-  const { askPx, bidPx } = coinTicker;
-  const fundingRate = Number(rateInfo.fundingRate);
-
-  // 判断是否为强平重挂周期（已有锁定的 firstTpPx）
-  const isLiqRecovery = Boolean(state.firstTpPx);
-  const targetSide = isLiqRecovery
-    ? state.side
-    : fundingRate > 0
-      ? "sell"
-      : "buy";
-  const targetPx = targetSide === "buy" ? bidPx : askPx;
-
-  // 4. 强平重挂的利润空间校验（防止最新价已越过首次止盈价）
-  if (isLiqRecovery) {
-    const tpNum = Number(state.firstTpPx);
-    const pxNum = Number(targetPx);
-    const invalidSpace =
-      (targetSide === "buy" && pxNum >= tpNum) ||
-      (targetSide === "sell" && pxNum <= tpNum);
-    if (invalidSpace) {
-      console.log(
-        `[放弃重挂] ${instId} 当前盘口(${targetPx})已越过首次止盈价(${state.firstTpPx})，结束本轮周期`
-      );
-      await resetCoinState(instId);
-      pendingOrdersMap.delete(instId);
-      return;
-    }
-  }
-
-  // 5. 若当前已有挂单（PENDING_OPEN），检查是否需要撤单重挂
-  if (state.status === "PENDING_OPEN") {
-    if (pendingCancelsMap.has(instId)) return; // 已在撤单队列中
-
-    const sideReversed = !isLiqRecovery && state.side !== targetSide;
-    const priceDiffRatio =
-      Math.abs(Number(targetPx) - Number(state.orderPx)) /
-      Number(state.orderPx);
-
-    // 只有【费率方向反转】或【盘口偏离超过阈值】才加入撤单队列
-    if (sideReversed || priceDiffRatio >= CONFIG.PRICE_DEVIATION) {
-      pendingCancelsMap.set(instId, {
-        instId,
-        clOrdId: state.clOrdId,
-        resetTp: sideReversed,
-      });
-    }
+  // 同步锁拦截：只要正在评估、已在队列中、或正在网络发单/撤单，一律直接返回
+  if (
+    inflightSet.has(instId) ||
+    pendingOrdersMap.has(instId) ||
+    pendingCancelsMap.has(instId)
+  ) {
     return;
   }
 
-  // 6. 状态为 IDLE：构造开仓限价单 + 附带止盈单，放入批量下单队列
-  if (pendingOrdersMap.has(instId)) return;
+  inflightSet.add(instId);
+  try {
+    // 1. 黑名单熔断检查
+    const isBlacklisted = await redis.exists(getBlacklistKey(instId));
+    if (isBlacklisted) return;
 
-  const clOrdId = genClOrdId(coinInfo.clOrdIdPrefix);
-  // 强平重挂严格沿用首次止盈价 firstTpPx；首单按 close50 计算
-  const tpPx = isLiqRecovery
-    ? state.firstTpPx
-    : targetSide === "buy"
-      ? (Number(bidPx) + Number(coinInfo.close50)).toFixed(coinInfo.dp)
-      : (Number(askPx) - Number(coinInfo.close50)).toFixed(coinInfo.dp);
+    const coinInfo = coinMap.get(instId);
+    const coinTicker = tickerMap.get(instId);
+    const rateInfo = rateMap.get(instId);
+    if (!coinInfo || !coinTicker || !rateInfo) return;
 
-  const orderObj = {
-    clOrdId,
-    instId,
-    ordType: "limit",
-    side: targetSide,
-    px: targetPx,
-    sz: coinInfo.minSz,
-    tdMode: "isolated",
-    attachAlgoOrds: [
-      {
-        tpTriggerPx: tpPx,
-        tpOrdPx: tpPx,
-        tpTriggerPxType: "last",
-      },
-    ],
-  };
+    const state = await getCoinState(instId);
+    const now = Date.now();
 
-  pendingOrdersMap.set(instId, {
-    orderObj,
-    nextState: {
-      status: "PENDING_OPEN",
-      side: targetSide,
-      firstTpPx: tpPx,
-      orderPx: targetPx,
+    // 2. 强平冷却期内跳过
+    if (state.cooldownUntil && now < state.cooldownUntil) return;
+
+    // 3. 持仓中跳过（等待止盈或强平）
+    if (state.status === "HOLDING") return;
+
+    const { askPx, bidPx } = coinTicker;
+    const fundingRate = Number(rateInfo.fundingRate);
+
+    // 判断是否为强平重挂周期（已有锁定的 firstTpPx）
+    const isLiqRecovery = Boolean(state.firstTpPx);
+    const targetSide = isLiqRecovery
+      ? state.side
+      : fundingRate > 0
+        ? "sell"
+        : "buy";
+    const targetPx = targetSide === "buy" ? bidPx : askPx;
+
+    // 4. 强平重挂的利润空间校验（防止最新价已越过首次止盈价）
+    if (isLiqRecovery) {
+      const tpNum = Number(state.firstTpPx);
+      const pxNum = Number(targetPx);
+      const invalidSpace =
+        (targetSide === "buy" && pxNum >= tpNum) ||
+        (targetSide === "sell" && pxNum <= tpNum);
+      if (invalidSpace) {
+        console.log(
+          `[放弃重挂] ${instId} 当前盘口(${targetPx})已越过首次止盈价(${state.firstTpPx})，结束本轮周期`
+        );
+        await resetCoinState(instId);
+        return;
+      }
+    }
+
+    // 5. 若当前已有挂单（PENDING_OPEN），检查是否需要撤单重挂
+    if (state.status === "PENDING_OPEN") {
+      const sideReversed = !isLiqRecovery && state.side !== targetSide;
+      const priceDiffRatio =
+        Math.abs(Number(targetPx) - Number(state.orderPx)) /
+        Number(state.orderPx);
+
+      // 只有【费率方向反转】或【盘口偏离超过阈值】才加入撤单队列
+      if (sideReversed || priceDiffRatio >= CONFIG.PRICE_DEVIATION) {
+        pendingCancelsMap.set(instId, {
+          instId,
+          clOrdId: state.clOrdId,
+          resetTp: sideReversed,
+        });
+      }
+      return;
+    }
+
+    // 6. 状态为 IDLE：构造开仓限价单 + 附带止盈单，放入批量下单队列
+    const clOrdId = genClOrdId(coinInfo.clOrdIdPrefix);
+    // 强平重挂严格沿用首次止盈价 firstTpPx；首单按 close50 计算
+    const tpPx = isLiqRecovery
+      ? state.firstTpPx
+      : targetSide === "buy"
+        ? (Number(bidPx) + Number(coinInfo.close50)).toFixed(coinInfo.dp)
+        : (Number(askPx) - Number(coinInfo.close50)).toFixed(coinInfo.dp);
+
+    const orderObj = {
       clOrdId,
-      liqCount: state.liqCount || 0,
-      cooldownUntil: 0,
-    },
-  });
+      instId,
+      ordType: "limit",
+      side: targetSide,
+      px: targetPx,
+      sz: coinInfo.minSz,
+      tdMode: "isolated",
+      attachAlgoOrds: [
+        {
+          tpTriggerPx: tpPx,
+          tpOrdPx: tpPx,
+          tpTriggerPxType: "last",
+        },
+      ],
+    };
+
+    pendingOrdersMap.set(instId, {
+      orderObj,
+      nextState: {
+        status: "PENDING_OPEN",
+        side: targetSide,
+        firstTpPx: tpPx,
+        orderPx: targetPx,
+        clOrdId,
+        liqCount: state.liqCount || 0,
+        cooldownUntil: 0,
+      },
+    });
+  } finally {
+    inflightSet.delete(instId);
+  }
 }
 
 // ================= 公共 WebSocket（tickers + funding-rate + mark-price） =================
@@ -244,7 +254,6 @@ function initPublicSocket(instIds) {
         const markPx = Number(item.markPx);
         markPxMap.set(instId, markPx);
 
-        // 实时监控标记价格是否触及预估强平价，提前清理挂单缓存并预警
         const liqPx = posLiqMap.get(instId);
         if (liqPx) {
           const state = await getCoinState(instId);
@@ -316,7 +325,7 @@ function initPrivateSocket() {
       if (!data?.data) return;
       const channel = data.arg?.channel;
 
-      // 持仓更新：记录强平价 & 判断止盈平仓归零
+      // 持仓更新：仅维护实时强平价 posLiqMap
       if (channel === "positions") {
         for (const pos of data.data) {
           const { instId, pos: posSz, liqPx } = pos;
@@ -326,26 +335,15 @@ function initPrivateSocket() {
             posLiqMap.set(instId, Number(liqPx));
           } else if (Number(posSz) === 0) {
             posLiqMap.delete(instId);
-            const current = await getCoinState(instId);
-            if (current.status === "HOLDING") {
-              // 延迟 500ms 确认非强平导致的归零（强平会走 orders 的 liquidation 分支）
-              await sleep(500);
-              const recheck = await getCoinState(instId);
-              if (recheck.status === "HOLDING") {
-                console.log(`[止盈触发成功] ${instId} 本轮结束，重置等待下次信号`);
-                await resetCoinState(instId);
-                await evaluateInstrument(instId);
-              }
-            }
           }
         }
         return;
       }
 
-      // 订单更新：成交记录、撤单释放、强平捕获
+      // 订单更新：成交记录、止盈平仓、撤单释放、强平捕获
       if (channel === "orders") {
         for (const ord of data.data) {
-          const { instId, clOrdId, state, category, avgPx } = ord;
+          const { instId, clOrdId, state, category, avgPx, reduceOnly } = ord;
           if (!coinMap.has(instId)) continue;
 
           const current = await getCoinState(instId);
@@ -356,7 +354,21 @@ function initPrivateSocket() {
             continue;
           }
 
-          // 2. 开仓单状态流转
+          // 2. 正常止盈平仓成交（只减仓订单成交，说明本轮止盈完成）
+          if (
+            current.status === "HOLDING" &&
+            state === "filled" &&
+            (reduceOnly === "true" || reduceOnly === true)
+          ) {
+            console.log(
+              `[止盈触发成功] ${instId} 平仓均价:${avgPx}，本轮结束，重置等待下次信号`
+            );
+            await resetCoinState(instId);
+            await evaluateInstrument(instId);
+            continue;
+          }
+
+          // 3. 开仓单状态流转
           if (current.status === "PENDING_OPEN" && current.clOrdId === clOrdId) {
             if (state === "filled") {
               console.log(
@@ -379,7 +391,6 @@ function initPrivateSocket() {
                 })
               );
             } else if (state === "canceled") {
-              // 撤单完成，切回 IDLE（保留 firstTpPx 用于追单或强平重挂）
               await setCoinState(instId, {
                 ...current,
                 status: "IDLE",
@@ -424,64 +435,76 @@ async function handleLiquidation(instId, current) {
   });
 }
 
-// ================= 批量队列消费循环（严格控制 20 条分片与速率） =================
+// ================= 批量队列消费循环（飞行锁全程保护 + 20条分片节流） =================
 async function flushBatchQueues() {
   while (true) {
     try {
       // 1. 优先消费撤单队列
       if (pendingCancelsMap.size > 0) {
         const cancelItems = Array.from(pendingCancelsMap.values());
+        cancelItems.forEach((item) => inflightSet.add(item.instId));
         pendingCancelsMap.clear();
 
-        for (const chunk of chunkArray(cancelItems)) {
-          const reqArr = chunk.map(({ instId, clOrdId }) => ({ instId, clOrdId }));
-          const cancelRes = await cancelBatchOrders(reqArr);
+        try {
+          for (const chunk of chunkArray(cancelItems)) {
+            const reqArr = chunk.map(({ instId, clOrdId }) => ({
+              instId,
+              clOrdId,
+            }));
+            const cancelRes = await cancelBatchOrders(reqArr);
 
-          for (let i = 0; i < (cancelRes || []).length; i++) {
-            const res = cancelRes[i];
-            const item = chunk[i];
-            // 51400 说明订单已成交或已不在挂单簿，直接清理/重置状态防止卡死
-            if (res.sCode === "51400" || item.resetTp) {
-              if (item.resetTp) {
-                await resetCoinState(item.instId);
-              } else {
-                const st = await getCoinState(item.instId);
-                if (st.status === "PENDING_OPEN") {
-                  await setCoinState(item.instId, {
-                    ...st,
-                    status: "IDLE",
-                    clOrdId: "",
-                    orderPx: "",
-                  });
+            for (let i = 0; i < (cancelRes || []).length; i++) {
+              const res = cancelRes[i];
+              const item = chunk[i];
+              if (res.sCode === "51400" || item.resetTp) {
+                if (item.resetTp) {
+                  await resetCoinState(item.instId);
+                } else {
+                  const st = await getCoinState(item.instId);
+                  if (st.status === "PENDING_OPEN") {
+                    await setCoinState(item.instId, {
+                      ...st,
+                      status: "IDLE",
+                      clOrdId: "",
+                      orderPx: "",
+                    });
+                  }
                 }
               }
             }
+            await sleep(CONFIG.BATCH_DELAY_MS);
           }
-          await sleep(CONFIG.BATCH_DELAY_MS);
+        } finally {
+          cancelItems.forEach((item) => inflightSet.delete(item.instId));
         }
       }
 
       // 2. 消费开仓下单队列
       if (pendingOrdersMap.size > 0) {
         const orderItems = Array.from(pendingOrdersMap.values());
+        orderItems.forEach((item) => inflightSet.add(item.orderObj.instId));
         pendingOrdersMap.clear();
 
-        for (const chunk of chunkArray(orderItems)) {
-          const reqArr = chunk.map((e) => e.orderObj);
-          const batchRes = await batchOrders(reqArr);
+        try {
+          for (const chunk of chunkArray(orderItems)) {
+            const reqArr = chunk.map((e) => e.orderObj);
+            const batchRes = await batchOrders(reqArr);
 
-          for (let i = 0; i < (batchRes || []).length; i++) {
-            const res = batchRes[i];
-            const item = chunk[i];
-            if (res.sCode === "0") {
-              await setCoinState(item.orderObj.instId, item.nextState);
-            } else {
-              console.warn(
-                `[下单失败] ${item.orderObj.instId} (${res.sCode}): ${res.sMsg}`
-              );
+            for (let i = 0; i < (batchRes || []).length; i++) {
+              const res = batchRes[i];
+              const item = chunk[i];
+              if (res.sCode === "0") {
+                await setCoinState(item.orderObj.instId, item.nextState);
+              } else {
+                console.warn(
+                  `[下单失败] ${item.orderObj.instId} (${res.sCode}): ${res.sMsg}`
+                );
+              }
             }
+            await sleep(CONFIG.BATCH_DELAY_MS);
           }
-          await sleep(CONFIG.BATCH_DELAY_MS);
+        } finally {
+          orderItems.forEach((item) => inflightSet.delete(item.orderObj.instId));
         }
       }
 
@@ -515,9 +538,12 @@ async function main() {
     .sort((a, b) => a.minValue - b.minValue)
     .slice(0, CONFIG.MAX_COINS);
 
+  // 去重写入目标合约列表
   for (const inst of filtered) {
-    coinMap.set(inst.instId, inst);
-    targetInstIds.push(inst.instId);
+    if (!coinMap.has(inst.instId)) {
+      coinMap.set(inst.instId, inst);
+      targetInstIds.push(inst.instId);
+    }
   }
 
   console.log(`初始化完成，目标合约数: ${targetInstIds.length}`);
