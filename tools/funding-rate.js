@@ -3,7 +3,7 @@ require("dotenv").config();
 
 const {
   instrumentsPlus,
-  accountLeverageInfo,
+  tradeOrderAlgo,
   positions,
   batchOrders,
   publicFundingRate,
@@ -18,6 +18,8 @@ const cron = require("node-cron");
 
 async function main() {
   let instruments = await instrumentsPlus();
+  let positionsData = await positions(null, "accountA");
+  let positionMap = new Map(positionsData.map((pos) => [pos.instId, pos]));
   const coinMap = new Map(instruments.map((coin) => [coin.instId, coin]));
 
   const task = cron.schedule("55 59 * * * *", async (ctx) => {
@@ -38,8 +40,9 @@ async function main() {
       const coinInfo = coinMap.get(instId);
       if (
         !coinInfo ||
-        Math.abs(fundingRate) < 0.003 ||
-        Number(fundingTime) - Date.now() > 1000 * 60
+        Math.abs(fundingRate) < 0.003 || 
+        Number(fundingTime) - Date.now() > 1000 * 60 ||
+        positionMap.get(instId)
       ) {
         continue;
       }
@@ -81,7 +84,58 @@ async function main() {
       .join("")}
   </table>
 `;
-      sendEmail("资金费率套利已启动", html);
+      // sendEmail("资金费率套利已启动", html);
+
+      setTimeout(async () => {
+        // 添加止损止盈信息
+        let positionsData = await positions(null, "accountA");
+        let positionMap = new Map(
+          positionsData.map((pos) => [pos.instId, pos]),
+        );
+        for (const order of orderArr) {
+          let position = positionMap.get(order.instId);
+          let coinInfo = coinMap.get(order.instId);
+
+          if (position) {
+            const { instId, pos, avgPx, liqPx, markPx } = position;
+            let slSide = pos < 0 ? "buy" : "sell";
+            const diff = Math.abs(Number(liqPx) - Number(avgPx));
+            const slPx = ((Number(liqPx) + Number(avgPx)) / 2).toFixed(coinInfo.dp);
+            let tpPx;
+            if (slSide == "sell") {
+              tpPx = (Number(avgPx) + Number(diff) / 2).toFixed(coinInfo.dp);
+              if (Number(tpPx) <= Number(markPx)) {
+                tpPx = (Number(tpPx) + Number(coinInfo.tickSz)).toFixed(
+                  coinInfo.dp,
+                );
+              }
+            } else {
+              tpPx = (Number(avgPx) - Number(diff) / 2).toFixed(coinInfo.dp);
+              if (Number(tpPx) >= Number(markPx)) {
+                tpPx = (Number(tpPx) - Number(coinInfo.tickSz)).toFixed(
+                  coinInfo.dp,
+                );
+              }
+            }
+            const info = {
+              algoClOrdId: `${instId.replaceAll("-", "")}sltp`,
+              instId,
+              tdMode: "isolated",
+              side: slSide,
+              ordType: "oco",
+              sz: Math.abs(coinInfo.minSz),
+              slTriggerPx: slPx,
+              slOrdPx: slPx,
+              tpTriggerPx: tpPx,
+              tpOrdPx: tpPx,
+            };
+            console.log(info)
+            tradeOrderAlgo(info, "accountA").then((res) => {
+              console.log(res);
+            });
+          }
+        }
+      }, 8000);
     }
   });
 }
