@@ -50,8 +50,29 @@ async function main() {
     console.log(orderArr, "accountA");
     if (orderArr.length > 0) {
       console.log(Date.now(), "下单时间");
-      batchOrders(orderArr, "accountA").then(res => console.log(res))
-      sendEmail("资金费率套利已启动", `找到${orderArr.length}个套利机会`);
+      batchOrders(orderArr, "accountA").then(res => console.log(res));
+      const html = `
+  <p>找到 ${orderArr.length} 个套利机会</p>
+
+  <table border="1" cellpadding="8" cellspacing="0"
+    style="border-collapse:collapse;text-align:center;">
+    <tr>
+      <th>合约</th>
+      <th>资金费率</th>
+      <th>方向</th>
+      <th>数量</th>
+    </tr>
+    ${orderArr.map(item => `
+      <tr>
+        <td>${item.instId}</td>
+        <td>${item.fundingRate}</td>
+        <td>${item.side}</td>
+        <td>${item.sz}</td>
+      </tr>
+    `).join("")}
+  </table>
+`;
+      sendEmail("资金费率套利已启动", html);
     }
   });
 }

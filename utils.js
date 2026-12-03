@@ -10,14 +10,14 @@ const businessWsUrl = "wss://ws.okx.com/ws/v5/business";
 const nodemailer = require("nodemailer");
 
 
-async function sendEmail(subject, content) {
+async function sendEmail(subject, html) {
   let options = {
         service: "qq",
         user: "2761775448@qq.com",
         pass: "bpffhvolhrzzdfhc",
         to: "okxreceive@163.com",
         subject,
-        html: `<h1>${subject}</h1><p>${content}</p>`,
+        html,
       }
   try {
     const transporter = nodemailer.createTransport({
