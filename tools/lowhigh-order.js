@@ -67,15 +67,16 @@ async function main() {
           Number(coinObj.markPx) < lowhighItem.price - coinObj.close10
         ) {
           coinObj.close100 = coinObj.markPx - calculateLongLiqPx(coinObj.markPx, coinObj.lever, coinObj.amount, coinObj.mmr);
-          coinObj.close20 = coinObj.close100 * 0.2;
+          coinObj.close20 = coinObj.close100 * 1;
           info.clOrdId = `${coinObj.clOrdIdPrefix}low${lowhighItem.side}`;
           info.px = (Number(coinObj.markPx) - coinObj.close20).toFixed( 
             coinObj.dp,
           );
-          info.sz = coinObj.minSz * (Math.floor(lowhighItem.count / 6) + 1);
-          if(coinObj.minszVal * info.sz > 0.2) {
-            info.sz = coinObj.minSz;
-          }
+          info.sz = coinObj.minSz;
+          // info.sz = coinObj.minSz * (Math.floor(lowhighItem.count / 6) + 1);
+          // if(coinObj.minszVal * info.sz > 0.2) {
+          //   info.sz = coinObj.minSz;
+          // }
           console.log("下限单信息", info, coinObj.markPx);
           setTimeout(() => {
             order(info, "accountA").then((res) => console.log(res));
