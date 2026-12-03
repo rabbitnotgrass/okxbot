@@ -8,14 +8,19 @@ const {
   batchOrders,
   publicFundingRate,
 } = require("../okxapis");
-const { createSocket, createLoginMessage, publicWsUrl, sendEmail } = require("../utils");
+const {
+  createSocket,
+  createLoginMessage,
+  publicWsUrl,
+  sendEmail,
+} = require("../utils");
 const cron = require("node-cron");
 
 async function main() {
   let instruments = await instrumentsPlus();
   const coinMap = new Map(instruments.map((coin) => [coin.instId, coin]));
 
-  const task = cron.schedule("54 59 * * * *", async (ctx) => {
+  const task = cron.schedule("55 59 * * * *", async (ctx) => {
     console.log(
       "计划时间:",
       ctx.dateLocalIso,
@@ -50,7 +55,7 @@ async function main() {
     console.log(orderArr, "accountA");
     if (orderArr.length > 0) {
       console.log(Date.now(), "下单时间");
-      batchOrders(orderArr, "accountA").then(res => console.log(res));
+      batchOrders(orderArr, "accountA").then((res) => console.log(res));
       const html = `
   <p>找到 ${orderArr.length} 个套利机会</p>
 
@@ -62,14 +67,18 @@ async function main() {
       <th>方向</th>
       <th>数量</th>
     </tr>
-    ${orderArr.map(item => `
+    ${orderArr
+      .map(
+        (item) => `
       <tr>
         <td>${item.instId}</td>
         <td>${item.fundingRate}</td>
         <td>${item.side}</td>
         <td>${item.sz}</td>
       </tr>
-    `).join("")}
+    `,
+      )
+      .join("")}
   </table>
 `;
       sendEmail("资金费率套利已启动", html);
