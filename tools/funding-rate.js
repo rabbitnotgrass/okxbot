@@ -84,7 +84,7 @@ async function main() {
       .join("")}
   </table>
 `;
-      // sendEmail("资金费率套利已启动", html);
+      sendEmail("资金费率套利已启动", html);
 
       setTimeout(async () => {
         // 添加止损止盈信息
