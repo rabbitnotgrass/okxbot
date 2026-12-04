@@ -9,7 +9,7 @@ const pinDB = require("./pinUtils");
 console.log("port: ", process.env.PORT);
 
 const { instrumentsPlus, tickers, order, historyCandles } = require("./okxapis");
-const { calculateLongLiqPx } = require("./utils");
+const { calculateLongLiqPx, sendEmail } = require("./utils");
 
 let redis;
 
@@ -426,6 +426,7 @@ async function main() {
         coinObj.close20 = calculateLongLiqPx(close, coinObj.lever, coinObj.amount, coinObj.mmr);
         // const pinSide = getPinSide(open, high, low, close);
         const pinSide = pinAnalysis.side;
+        sendEmail('插针预警', `监控到插针 ${instId} ${pinSide}`)
         return;
         // 没有明确插针方向，不下单
         if (!pinSide) return;
