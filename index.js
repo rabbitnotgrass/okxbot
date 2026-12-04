@@ -267,6 +267,8 @@ await redis.zAdd("okx:pin", [
   });
 
   try {
+    info.ordType = "limit";
+    info.px = pinSide == "buy" ? coinObj.bidPx : coinObj.askPx;
     const res = await order(info);
     console.log("插针下单结果:", res);
   } catch (error) {
@@ -427,19 +429,9 @@ async function main() {
         // const pinSide = getPinSide(open, high, low, close);
         const pinSide = pinAnalysis.side;
         sendEmail('插针预警', `监控到插针 ${instId} ${pinSide}`)
-        return;
+        // return;
         // 没有明确插针方向，不下单
         if (!pinSide) return;
-
-        console.log(
-          "监控到插针",
-          instId,
-          cha,
-          coinObj.close30,
-          data.data[0][0],
-          confirmed,
-          pinSide,
-        );
 
         // 执行交易（包含 Redis 5 分钟冷却锁）
         executePinOrder(
