@@ -8,7 +8,7 @@ const pinDB = require("./pinUtils");
 
 console.log("port: ", process.env.PORT);
 
-const { instrumentsPlus, tickers, order, historyCandles } = require("./okxapis");
+const { instrumentsPlus, tickers, order, historyCandles, cancelOrder } = require("./okxapis");
 const { calculateLongLiqPx, sendEmail } = require("./utils");
 
 let redis;
@@ -269,8 +269,11 @@ await redis.zAdd("okx:pin", [
   try {
     info.ordType = "limit";
     info.px = pinSide == "buy" ? coinObj.bidPx : coinObj.askPx;
-    const res = await order(info);
-    console.log("插针下单结果:", res);
+    order(info);
+    setTimeout(() => {
+      cancelOrder({ instId, clOrdId });
+    }, 3000);
+
   } catch (error) {
     console.error("插针下单异常:", instId, error);
   }
