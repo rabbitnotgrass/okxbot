@@ -360,8 +360,8 @@ async function main() {
       const args = [];
       coinBaseArr.forEach((e) => {
         args.push({ channel: "mark-price", instId: e.instId });
-        // args.push({ channel: "tickers", instId: e.instId });
-        // args.push({ channel: "funding-rate", instId: e.instId });
+        args.push({ channel: "tickers", instId: e.instId });
+        args.push({ channel: "funding-rate", instId: e.instId });
       });
       api.send({ op: "subscribe", args });
     },
@@ -432,7 +432,7 @@ async function main() {
         // const pinSide = getPinSide(open, high, low, close);
         const pinSide = pinAnalysis.side;
         sendEmail('插针预警', `监控到插针 ${instId} ${pinSide}`)
-        // return;
+        return;
         // 没有明确插针方向，不下单
         if (!pinSide) return;
 
