@@ -12,9 +12,14 @@ const {
   createSocket,
   createLoginMessage,
   publicWsUrl,
+  calcSzByValue,
   sendEmail,
 } = require("../utils");
 const cron = require("node-cron");
+
+async function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 async function main() {
   let instruments = await instrumentsPlus();
@@ -22,7 +27,7 @@ async function main() {
   let positionMap = new Map(positionsData.map((pos) => [pos.instId, pos]));
   const coinMap = new Map(instruments.map((coin) => [coin.instId, coin]));
 
-  const task = cron.schedule("55 59 * * * *", async (ctx) => {
+  const task = cron.schedule("56 59 * * * *", async (ctx) => {
     console.log(
       "计划时间:",
       ctx.dateLocalIso,
@@ -46,19 +51,21 @@ async function main() {
       ) {
         continue;
       }
+      let sz = calcSzByValue(coinInfo, 0.1);
       let orderObj = {
         instId,
         ordType: "market",
-        side: fundingRate > 0 ? "sell" : "buy",
+        side: fundingRate > 0 ? "buy" : "sell",
         tdMode: "isolated",
-        sz: coinInfo.minSz,
+        sz,
       };
       orderArr.push(orderObj);
     }
-    console.log(orderArr, "accountA");
+    console.log(orderArr);
+    await sleep(5000);
     if (orderArr.length > 0) {
       console.log(Date.now(), "下单时间");
-      batchOrders(orderArr, "accountA").then((res) => console.log(res));
+      batchOrders(orderArr).then((res) => console.log(res));
       const html = `
   <p>找到 ${orderArr.length} 个套利机会</p>
 
@@ -123,7 +130,7 @@ async function main() {
               tdMode: "isolated",
               side: slSide,
               ordType: "oco",
-              sz: Math.abs(coinInfo.minSz),
+              sz: Math.abs(pos),
               slTriggerPx: slPx,
               slOrdPx: slPx,
               tpTriggerPx: tpPx,
