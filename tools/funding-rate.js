@@ -51,7 +51,7 @@ async function main() {
       ) {
         continue;
       }
-      let sz = calcSzByValue(coinInfo, 0.1);
+      let sz = calcSzByValue(coinInfo, 0.1).sz;
       let orderObj = {
         instId,
         ordType: "market",
