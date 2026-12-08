@@ -424,13 +424,13 @@ async function main() {
           h: high,
           l: low, c: close, vol, volCcy, volCcyQuote, ts
         }
-        let beforeCandles = await historyCandles(instId, "1s", 300, Number(ts) - 1000);
-        let pinAnalysis = pinDB.queryDirectionByPin(pinObj, beforeCandles);
-        console.log("测试一下分析数据", pinObj, beforeCandles[0], beforeCandles.length,pinAnalysis)
-        pinDB.insert(instId, open, high, low, close, vol, volCcy, volCcyQuote, Number(ts));
+        // let beforeCandles = await historyCandles(instId, "1s", 300, Number(ts) - 1000);
+        // let pinAnalysis = pinDB.queryDirectionByPin(pinObj, beforeCandles);
+        // console.log("测试一下分析数据", pinObj, beforeCandles[0], beforeCandles.length,pinAnalysis)
+        // pinDB.insert(instId, open, high, low, close, vol, volCcy, volCcyQuote, Number(ts));
         coinObj.close20 = calculateLongLiqPx(close, coinObj.lever, coinObj.amount, coinObj.mmr);
-        // const pinSide = getPinSide(open, high, low, close);
-        const pinSide = pinAnalysis.side;
+        const pinSide = getPinSide(open, high, low, close);
+        // const pinSide = pinAnalysis.side;
         sendEmail('插针预警', `监控到插针 ${instId} ${pinSide}`)
         return;
         // 没有明确插针方向，不下单
