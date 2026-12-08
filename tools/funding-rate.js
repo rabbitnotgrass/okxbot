@@ -51,7 +51,11 @@ async function main() {
       ) {
         continue;
       }
-      let sz = calcSzByValue(coinInfo, 0.1).sz;
+      console.log("发现instid", instId, coinInfo.minVal);
+      let sz = calcSzByValue(coinInfo, 0.1)?.sz;
+      if(!sz) {
+        sz = coinInfo.minSz;
+      }
       let orderObj = {
         instId,
         ordType: "market",
