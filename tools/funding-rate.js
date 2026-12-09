@@ -23,7 +23,7 @@ async function sleep(ms) {
 
 async function main() {
   let instruments = await instrumentsPlus();
-  let positionsData = await positions(null, "accountA");
+  let positionsData = await positions(null);
   let positionMap = new Map(positionsData.map((pos) => [pos.instId, pos]));
   const coinMap = new Map(instruments.map((coin) => [coin.instId, coin]));
 
@@ -99,7 +99,7 @@ async function main() {
 
       setTimeout(async () => {
         // 添加止损止盈信息
-        let positionsData = await positions(null, "accountA");
+        let positionsData = await positions(null);
         let positionMap = new Map(
           positionsData.map((pos) => [pos.instId, pos]),
         );
@@ -141,7 +141,7 @@ async function main() {
               tpOrdPx: tpPx,
             };
             console.log(info)
-            tradeOrderAlgo(info, "accountA").then((res) => {
+            tradeOrderAlgo(info).then((res) => {
               console.log(res);
             });
           }
