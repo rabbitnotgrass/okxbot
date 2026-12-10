@@ -47,7 +47,7 @@ async function main() {
         !coinInfo ||
         Math.abs(fundingRate) < 0.003 || 
         Number(fundingTime) - Date.now() > 1000 * 60 ||
-        positionMap.get(instId)
+        positionMap.get(instId) || coinInfo.minVal > 0.25
       ) {
         continue;
       }
