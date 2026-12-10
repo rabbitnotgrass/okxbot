@@ -384,6 +384,133 @@ const calcSzByValue = function calcSzByValue(coin, targetValue, mode = "floor") 
 }
 
 
+const BAR_TO_SECONDS = {
+  "1m": 60,
+  "3m": 180,
+  "5m": 300,
+  "15m": 900,
+  "30m": 1800,
+  "1H": 3600,
+  "2H": 7200,
+  "4H": 14400,
+  "6H": 21600,
+  "12H": 43200,
+  "1D": 86400,
+};
+
+function normalizeCandle(candle) {
+  if (Array.isArray(candle)) {
+    const ts = Number(candle[0]);
+    const open = Number(candle[1]);
+    const high = Number(candle[2]);
+    const low = Number(candle[3]);
+    const close = Number(candle[4]);
+    const volume = Number(candle[5] ?? 0);
+    const amount = Number(candle[7] ?? candle[6] ?? volume * close);
+    return {
+      timestamp: new Date(ts < 1e12 ? ts * 1000 : ts).toISOString(),
+      open,
+      high,
+      low,
+      close,
+      volume,
+      amount,
+    };
+  }
+
+  const rawTs = candle.timestamp ?? candle.ts;
+  const parsedTs =
+    typeof rawTs === "number"
+      ? new Date(rawTs < 1e12 ? rawTs * 1000 : rawTs).toISOString()
+      : new Date(rawTs).toISOString();
+
+  const open = Number(candle.open ?? candle.o);
+  const high = Number(candle.high ?? candle.h);
+  const low = Number(candle.low ?? candle.l);
+  const close = Number(candle.close ?? candle.c);
+  const volume = Number(candle.volume ?? candle.vol ?? 0);
+  const amount = Number(candle.amount ?? volume * close);
+
+  return {
+    timestamp: parsedTs,
+    open,
+    high,
+    low,
+    close,
+    volume,
+    amount,
+  };
+}
+
+/**
+ * 请求 Kronos 时序预测接口
+ * @param {Object} params
+ * @param {string} params.instId 合约 ID，如 "BTC-USDT-SWAP"
+ * @param {string} [params.bar="1m"] K 线周期
+ * @param {number} [params.lookback] 回看 K 线数量，默认取 candles.length
+ * @param {number} [params.predLen=5] 预测未来 K 线根数
+ * @param {number} [params.intervalSeconds] 周期秒数，默认按 bar 自动映射
+ * @param {Array} params.candles K 线数组（支持对象或 OKX 原始数组）
+ * @param {string} [params.url="http://47.85.162.52:8008/predict"] 预测接口地址
+ * @param {number} [params.timeoutMs=15000] 请求超时毫秒数
+ */
+async function predictTrend({
+  instId,
+  bar = "1m",
+  lookback,
+  predLen = 5,
+  intervalSeconds,
+  candles = [],
+  url = "http://47.85.162.52:8008/predict",
+  timeoutMs = 15000,
+}) {
+  if (!instId) throw new Error("instId is required");
+  if (!Array.isArray(candles) || candles.length === 0) {
+    throw new Error("candles must be a non-empty array");
+  }
+
+  const normalizedCandles = candles.map(normalizeCandle);
+  const actualLookback = lookback ?? normalizedCandles.length;
+  const resolvedInterval =
+    intervalSeconds ?? BAR_TO_SECONDS[bar] ?? 60;
+
+  const payload = {
+    instId,
+    bar,
+    lookback: actualLookback,
+    pred_len: predLen,
+    interval_seconds: resolvedInterval,
+    candles: normalizedCandles.slice(-actualLookback),
+  };
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      throw new Error(`Predict API HTTP ${res.status}: ${errText}`);
+    }
+
+    const data = await res.json();
+    if (!data || data.success === false) {
+      throw new Error(`Predict API failed: ${JSON.stringify(data)}`);
+    }
+
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+
 
 module.exports = {
   createSocket,
@@ -394,5 +521,6 @@ module.exports = {
   getPositionBar,
   calculateLongLiqPx,
   calcSzByValue,
-  sendEmail
+  sendEmail,
+  predictTrend
 };
