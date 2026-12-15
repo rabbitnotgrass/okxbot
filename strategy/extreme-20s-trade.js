@@ -25,7 +25,7 @@ const C = {
   COOLDOWN_MS: 60000,
   POSITION_POLL_MS: 2000,
   EQUITY_REFRESH_MS: 30000,
-  DRY_RUN: String(process.env.EXTREME_20S_LIVE || "false").toLowerCase() !== "true",
+  DRY_RUN: String(process.env.EXTREME_20S_LIVE || "").toLowerCase() !== "true",
 };
 
 const coins = new Map();
@@ -230,9 +230,11 @@ async function syncPositions() {
     for (const [id, st] of [...active]) {
       const p = nowMap.get(id);
       if (!p) {
+        // 市价单刚提交后，持仓接口可能尚未同步；给成交回报留10秒窗口
+        if (st.source === "strategy" && Date.now() - st.openedAt < 10000) continue;
         active.delete(id);
         cooldown.set(id, Date.now() + C.COOLDOWN_MS);
-        console.log("[仓位已结束] " + id + "，冷却60秒");
+        console.log("[仓位已结束/订单未成交] " + id + "，冷却60秒");
         continue;
       }
       if (st.source === "strategy" && Date.now() - st.openedAt >= C.MAX_HOLD_MS) {
