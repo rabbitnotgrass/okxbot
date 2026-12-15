@@ -366,6 +366,10 @@ async function cancelBatchOrders(clOrdIdArr, accountId = "default") {
 // 查看持仓 https://www.okx.com/docs-v5/zh/#trading-account-rest-api-get-positions
 // 强平价格 liqPx
 // 收益率 uplRatio
+async function accountBalance(accountId = "default") {
+  return signedGet("/account/balance", accountId);
+}
+
 async function positions(instId, accountId = "default") {
   const instIdParams = instId ? `?instId=${instId}` : "";
   const apiUrl = `/account/positions${instIdParams}`;
@@ -495,6 +499,7 @@ module.exports = {
   amendBatchOrders,
   setLeverage,
   positions,
+  accountBalance,
   userRuleAdd,
   amendAlgos,
   accountLeverageInfo,
