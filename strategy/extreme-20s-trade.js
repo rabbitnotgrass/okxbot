@@ -32,6 +32,7 @@ const coins = new Map();
 const candles = new Map();
 const signals = new Map();
 const active = new Map();
+const opening = new Set();
 const cooldown = new Map();
 let equity = 0;
 let polling = false;
@@ -125,32 +126,37 @@ function exitAlgos(side, px, coin) {
   };
 }
 async function openTrade(id, side, s) {
-  if (active.has(id) || active.size >= C.MAX_POSITIONS) return;
-  const coin = coins.get(id);
-  const px = s.last.close;
-  const sizing = sizeFor(coin, px);
-  const exits = exitAlgos(side, px, coin);
-  console.log("[入场信号] " + id + " " + side + " 20秒=" + s.pct.toFixed(3) +
-    "% 杠杆幅度=" + s.leverPct.toFixed(2) + "% sz=" + sizing.sz +
-    " 风险预算=" + sizing.risk.toFixed(3) + "U SL=" + exits.sl + " TP=" + exits.tp);
+  if (opening.has(id) || active.has(id) || active.size + opening.size >= C.MAX_POSITIONS) return;
+  opening.add(id);
+  try {
+    const coin = coins.get(id);
+    const px = s.last.close;
+    const sizing = sizeFor(coin, px);
+    const exits = exitAlgos(side, px, coin);
+    console.log("[入场信号] " + id + " " + side + " 20秒=" + s.pct.toFixed(3) +
+      "% 杠杆幅度=" + s.leverPct.toFixed(2) + "% sz=" + sizing.sz +
+      " 风险预算=" + sizing.risk.toFixed(3) + "U SL=" + exits.sl + " TP=" + exits.tp);
 
-  if (C.DRY_RUN) {
-    console.log("[DRY RUN] 未发送真实订单");
-  } else {
-    const payload = {
-      instId: id, tdMode: "isolated", side: side, ordType: "market",
-      sz: sizing.sz, attachAlgoOrds: exits.attachAlgoOrds,
-    };
-    const r = await order(payload, C.ACCOUNT);
-    const d = Array.isArray(r) ? r[0] : (r && r.data && r.data[0]) || r;
-    if ((d && d.sCode && String(d.sCode) !== "0") || (r && r.code && String(r.code) !== "0")) {
-      throw new Error("下单失败：" + JSON.stringify(r));
+    if (C.DRY_RUN) {
+      console.log("[DRY RUN] 未发送真实订单");
+    } else {
+      const payload = {
+        instId: id, tdMode: "isolated", side: side, ordType: "market",
+        sz: sizing.sz, attachAlgoOrds: exits.attachAlgoOrds,
+      };
+      const r = await order(payload, C.ACCOUNT);
+      const d = Array.isArray(r) ? r[0] : (r && r.data && r.data[0]) || r;
+      if ((d && d.sCode && String(d.sCode) !== "0") || (r && r.code && String(r.code) !== "0")) {
+        throw new Error("下单失败：" + JSON.stringify(r));
+      }
+      active.set(id, { openedAt: Date.now(), side, sz: sizing.sz, source: "strategy" });
+      console.log("[订单已提交] " + id + " " + side + " " + sizing.sz + "张");
     }
-    active.set(id, { openedAt: Date.now(), side, sz: sizing.sz, source: "strategy" });
-    console.log("[订单已提交] " + id + " " + side + " " + sizing.sz + "张");
+    cooldown.set(id, Date.now() + C.COOLDOWN_MS);
+    reset(id);
+  } finally {
+    opening.delete(id);
   }
-  cooldown.set(id, Date.now() + C.COOLDOWN_MS);
-  reset(id);
 }
 async function evaluate(id) {
   const s = statsOf(id);
